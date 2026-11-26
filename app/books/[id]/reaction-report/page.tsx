@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AiReadingCard from "../../../components/AiReadingCard";
-import { fetchApiData, SITE_URL } from "../../../lib/serverApi";
+import { DEFAULT_OG_IMAGE, fetchApiData, shareBookCover, SITE_URL } from "../../../lib/serverApi";
 
 type BookReactionReport = {
   book: {
@@ -66,8 +66,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: `${report.book.title} 독자 반응 리포트`,
       description: "공개 독후감의 한 줄 감상, 감정 키워드, 추천 독자층을 모아봅니다.",
       images: report.book.thumbnail
-        ? [{ url: report.book.thumbnail, width: 400, height: 600, alt: report.book.title }]
-        : undefined,
+        ? [{ url: shareBookCover(report.book.thumbnail), alt: report.book.title }]
+        : [DEFAULT_OG_IMAGE],
     },
   };
 }

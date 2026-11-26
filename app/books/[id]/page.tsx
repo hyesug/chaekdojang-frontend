@@ -8,7 +8,9 @@ import BookReturnMemory from "../../components/BookReturnMemory";
 import ReviewCard from "../../components/ReviewCard";
 import {
   bookPathSegment,
+  DEFAULT_OG_IMAGE,
   fetchApiData,
+  shareBookCover,
   shareText,
   SITE_URL,
   type PublicBookDetail,
@@ -139,14 +141,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title,
       description,
       images: book.thumbnail
-        ? [{ url: book.thumbnail, width: 400, height: 600, alt: book.title }]
-        : undefined,
+        ? [{ url: shareBookCover(book.thumbnail), alt: book.title }]
+        : [DEFAULT_OG_IMAGE],
     },
     twitter: {
       card: book.thumbnail ? "summary_large_image" : "summary",
       title,
       description,
-      images: book.thumbnail ? [book.thumbnail] : undefined,
+      images: book.thumbnail ? [shareBookCover(book.thumbnail)] : [DEFAULT_OG_IMAGE.url],
     },
   };
 }

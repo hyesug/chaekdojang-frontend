@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { fetchApiData, SITE_URL } from "../../lib/serverApi";
+import { DEFAULT_OG_IMAGE, fetchApiData, SITE_URL } from "../../lib/serverApi";
 import { jsonLdHtml } from "../../lib/jsonLd";
 
 type OfficialProfileType = "AUTHOR" | "PUBLISHER" | "BOOKSTORE" | "LIBRARY" | "PLATFORM";
@@ -82,7 +82,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description,
       images: profile.imageUrl
         ? [{ url: profile.imageUrl, width: 512, height: 512, alt: profile.displayName }]
-        : undefined,
+        : [DEFAULT_OG_IMAGE],
     },
   };
 }

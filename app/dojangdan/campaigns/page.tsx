@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { fetchApiData, SITE_URL } from "../../lib/serverApi";
+import { DEFAULT_OG_IMAGE, fetchApiData, SITE_URL } from "../../lib/serverApi";
 import {
   DELIVERY_TYPE_LABEL,
   STATUS_LABEL,
@@ -16,6 +16,7 @@ export const metadata = {
     description: "출판사·작가가 모집하는 서평단에 신청하고 독후감을 남겨보세요.",
     url: `${SITE_URL}/dojangdan/campaigns`,
     siteName: "책도장",
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 

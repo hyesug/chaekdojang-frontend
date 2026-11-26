@@ -169,4 +169,23 @@ export const DEFAULT_OG_IMAGE = {
   height: 512,
   alt: "책도장",
 };
+
+/**
+ * 공유 미리보기용 책 표지 주소.
+ * 카카오 책 검색 표지는 120x174 축소본(search1.kakaocdn.net/thumb/...?fname=원본)이라
+ * 카톡·페이스북 미리보기에서 너무 작게 나온다. 원본 주소가 들어 있으면 https 원본으로 바꾼다.
+ */
+export function shareBookCover(thumbnail: string): string {
+  try {
+    const parsed = new URL(thumbnail);
+    if (!parsed.hostname.endsWith("kakaocdn.net")) return thumbnail;
+    const original = parsed.searchParams.get("fname");
+    if (!original) return thumbnail;
+    const originalUrl = new URL(original);
+    if (originalUrl.protocol === "http:") originalUrl.protocol = "https:";
+    return originalUrl.toString();
+  } catch {
+    return thumbnail;
+  }
+}
 import { cookies } from "next/headers";

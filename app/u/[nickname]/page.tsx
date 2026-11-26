@@ -8,7 +8,7 @@ import ExpandableBio from "../../components/ExpandableBio";
 import ProfileAvatar from "../../components/ProfileAvatar";
 import PublicProfileStats from "../../components/PublicProfileStats";
 import ReadingGoalProgress from "../../components/ReadingGoalProgress";
-import { fetchApiData, SITE_URL } from "../../lib/serverApi";
+import { DEFAULT_OG_IMAGE, fetchApiData, SITE_URL } from "../../lib/serverApi";
 import PublicProfileReviews from "./PublicProfileReviews";
 import PublicProfileFollowButton from "./PublicProfileFollowButton";
 
@@ -71,11 +71,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: "책도장",
       title,
       description,
+      images: [DEFAULT_OG_IMAGE],
     },
     twitter: {
       card: "summary",
       title,
       description,
+      images: [DEFAULT_OG_IMAGE.url],
     },
   };
 }

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import BackButton from "../../../../components/BackButton";
-import { SITE_URL } from "../../../../lib/serverApi";
+import { DEFAULT_OG_IMAGE, SITE_URL } from "../../../../lib/serverApi";
 import { fetchGroupApiData } from "../../../groupServerApi";
 import GroupBookManagePanel from "./GroupBookManagePanel";
 import ReadingGroupQuestions from "./ReadingGroupQuestions";
@@ -76,6 +76,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description,
       url: `${SITE_URL}/groups/${group.slug}/books/${groupBookId}`,
       siteName: "책도장",
+      images: [DEFAULT_OG_IMAGE],
     },
   };
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Megaphone, Users } from "lucide-react";
 import BackButton from "../../components/BackButton";
-import { bookPathSegment, SITE_URL } from "../../lib/serverApi";
+import { bookPathSegment, DEFAULT_OG_IMAGE, SITE_URL } from "../../lib/serverApi";
 import { fetchGroupApiData } from "../groupServerApi";
 import GroupDetailClient from "./GroupDetailClient";
 import GroupInviteShare from "./GroupInviteShare";
@@ -89,7 +89,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: "책도장",
       title: `${group.name} 독서모임`,
       description,
-      images: group.imageUrl ? [{ url: group.imageUrl, alt: group.name }] : undefined,
+      images: group.imageUrl ? [{ url: group.imageUrl, alt: group.name }] : [DEFAULT_OG_IMAGE],
     },
   };
 }

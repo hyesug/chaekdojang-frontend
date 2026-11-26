@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import BackButton from "../../components/BackButton";
-import { fetchApiData, fetchAuthenticatedApiData, SITE_URL } from "../../lib/serverApi";
+import {
+  DEFAULT_OG_IMAGE,
+  fetchApiData,
+  fetchAuthenticatedApiData,
+  SITE_URL,
+} from "../../lib/serverApi";
 import {
   ENTRY_TYPE_LABEL,
   contestStatusLabel,
@@ -39,7 +44,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: `/contests/${id}` },
-    openGraph: { title, description, url: `${SITE_URL}/contests/${id}`, siteName: "책도장" },
+    openGraph: {
+      title,
+      description,
+      url: `${SITE_URL}/contests/${id}`,
+      siteName: "책도장",
+      images: [DEFAULT_OG_IMAGE],
+    },
   };
 }
 

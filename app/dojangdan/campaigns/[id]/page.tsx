@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import BackButton from "../../../components/BackButton";
-import { fetchApiData, fetchAuthenticatedApiData, SITE_URL } from "../../../lib/serverApi";
+import {
+  DEFAULT_OG_IMAGE,
+  fetchApiData,
+  fetchAuthenticatedApiData,
+  SITE_URL,
+} from "../../../lib/serverApi";
 import {
   DELIVERY_TYPE_LABEL,
   STATUS_LABEL,
@@ -37,7 +42,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     title,
     description,
     alternates: { canonical: `/dojangdan/campaigns/${id}` },
-    openGraph: { title, description, url: `${SITE_URL}/dojangdan/campaigns/${id}`, siteName: "책도장" },
+    openGraph: {
+      title,
+      description,
+      url: `${SITE_URL}/dojangdan/campaigns/${id}`,
+      siteName: "책도장",
+      images: [DEFAULT_OG_IMAGE],
+    },
   };
 }
 

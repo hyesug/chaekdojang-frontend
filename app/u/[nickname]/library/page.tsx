@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { fetchApiData, SITE_URL, type ReviewDetail } from "../../../lib/serverApi";
+import { DEFAULT_OG_IMAGE, fetchApiData, SITE_URL, type ReviewDetail } from "../../../lib/serverApi";
 
 type LibraryStatus = "READING" | "FINISHED" | "WISHLIST";
 type TabValue = LibraryStatus | "ALL";
@@ -99,6 +99,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       siteName: "책도장",
       title,
       description,
+      images: [DEFAULT_OG_IMAGE],
     },
   };
 }

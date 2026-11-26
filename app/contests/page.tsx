@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { fetchApiData, SITE_URL } from "../lib/serverApi";
+import { DEFAULT_OG_IMAGE, fetchApiData, SITE_URL } from "../lib/serverApi";
 import {
   ENTRY_TYPE_LABEL,
   contestStatusLabel,
@@ -18,6 +18,7 @@ export const metadata = {
     description: "도서관·출판사와 책도장이 여는 독후감 공모전에 응모하고 수상작을 확인하세요.",
     url: `${SITE_URL}/contests`,
     siteName: "책도장",
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 

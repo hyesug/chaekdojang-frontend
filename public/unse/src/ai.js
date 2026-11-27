@@ -17,6 +17,7 @@ import { buildHiRes, formatTraits } from './hires/context.js';
 import { yearlyTiming, yearlyRecords, formatYearly } from './hires/yearly.js';
 import { fromJD } from './core/astro.js';
 import * as PAIR from './hires/pair.js';
+import { pairVerdict, formatPairVerdict } from './hires/pairVerdict.js';
 import { horaryCast, formatHorary } from './systems/horary.js';
 import { loadCreditStatus } from './credits.js';
 import { attachAnswerFeedback } from './feedback.js';
@@ -361,22 +362,32 @@ export function initCompatAI(formA, formB, compat) {
  */
 /** 두 사람의 시기를 봐야 하는 질문 — 결혼·날짜·시기, 그리고 사건 판정("내년에 결혼하게 될까", "무슨 일이 생길까") */
 const PAIR_TIMING = /결혼|혼인|예식|언제|시기|날짜|신혼|판정|일어날|생길|하게 될|내년|올해|앞으로|(19|20)\d{2}/;
+/** 궁합에서 일로 만나는 사이를 묻는가 — app/fortune-ai/prompt.ts PAIR_WORK 와 같은 낱말 */
+const PAIR_WORK = /동업|같이 일|함께 일|일로 만나|사업 ?파트너|동료/;
 
-function pairFocus(question, compat, plan = null) {
+/** 두 사람 화면의 질문별 계산 — 시기를 물으면 판정 지표·근거 번호·결혼 시기 표를 싣는다(테스트가 부르려고 내보낸다) */
+export function pairFocus(question, compat, plan = null, now = new Date()) {
   if (!compat?.A?.input || !compat?.B?.input) return null;
   const parts = [];
-  if (PAIR_TIMING.test(question)) {
+  // 동업·같이 일하는 사이를 물으면 싣지 않는다 — 결혼 자리 신호로 센 시기라 일의 시기가 아니다(지시문 궁합 모듈과 같은 낱말)
+  if (PAIR_TIMING.test(question) && !PAIR_WORK.test(question)) {
     try {
       const from = compat.A.input.currentYear;
-      const mw = PAIR.marriageWindow(compat.A, compat.B, from, 6);
+      // 물은 해가 6해 너머면(“2033년에 …”) 그 해까지 센다 — 10해 상한(1인 명반 router.js 와 같은 상한)
+      const asked = plan?.asked ?? null;
+      const years = Math.max(6, Math.min(10, (asked?.[1] ?? from) - from + 1));
+      const mw = PAIR.marriageWindow(compat.A, compat.B, from, years);
       const rel = PAIR.relationshipCharts(compat.A, compat.B, mw.rows.map((r) => r.year));
       const nav = PAIR.navamsaPair(compat.A, compat.B);
-      // 1인 명반과 같은 시기 근거 번호([TM1]…) — 두 사람 흐름이 겹치는 해. 맨 앞에 둔다
-      const tm = pairTimeLedger(mw);
+      // 판정 지표 — 무작위 두 사람 대비 높이로 해를 가른다(hires/pairVerdict.js). 1인 명반처럼 맨 앞에 둔다
+      const verdict = pairVerdict(mw, { asked, now });
+      parts.push(formatPairVerdict(verdict));
+      // 1인 명반과 같은 시기 근거 번호([TM1]…) — 두 사람 흐름이 겹치는 해
+      const tm = pairTimeLedger(mw, 12, verdict);
       if (session) session.turnLedger = tm;
       parts.push(formatLedger(tm, '근거 번호 — 두 사람의 시기 겹침'));
       // 이름은 AI 로 보내지 않는다(개인정보처리방침). 두 사람은 순서로만 부른다
-      parts.push(PAIR.formatPair(mw, rel, nav, PAIR_LABELS[0], PAIR_LABELS[1]));
+      parts.push(PAIR.formatPair(mw, rel, nav, PAIR_LABELS[0], PAIR_LABELS[1], verdict));
       // 결혼식·예식·상견례 날짜를 물으면 120일 너머까지 달별 주말 후보를 싣는다(가까운 날만 고르던 문제)
       if (/날짜|날 ?잡|택일|며칠|예식|식장|결혼식|웨딩|상견례|좋은 날/.test(question)) parts.push(weddingDayCandidates(compat.A, compat.B));
     } catch (e) {

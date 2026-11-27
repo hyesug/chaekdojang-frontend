@@ -27,8 +27,8 @@ export const COMMON_SHARE = 0.3;
  *           실제 사건 종류로 검증(scripts/validate-verdict.mjs)한 것은 아니다 — 사례 파일에 종류 라벨이 붙으면 잰다.
  */
 export const DISCRIMINATION_MODE = 'z';
-/** z 방식의 문턱 — 1위가 명반 평균보다 몇 표준편차 높고, 2위보다 몇 표준편차 앞서야 하는가 */
-const Z_CLEAR = { top: 1, gap: 0.5 }, Z_SLIGHT = { top: 0.5, gap: 0.25 };
+/** z 방식의 문턱 — 1위가 명반 평균보다 몇 표준편차 높고, 2위보다 몇 표준편차 앞서야 하는가(두 사람 판정 pairVerdict.js 도 같은 잣대) */
+export const Z_CLEAR = { top: 1, gap: 0.5 }, Z_SLIGHT = { top: 0.5, gap: 0.25 };
 /** 1·2위 차이 — 성향 축(events.js lean)과 같은 비율 잣대. 0.35 이상 뚜렷 · 0.12 이상 약간 · 그 밑은 팽팽 */
 const CLEAR = 0.35, SLIGHT = 0.12;
 const STRENGTH = { S: '강함', A: '강함', B: '보통', C: '약함' };

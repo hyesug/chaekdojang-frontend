@@ -184,10 +184,20 @@ export function navamsaPair(A, B) {
   };
 }
 
-/** 프롬프트용 — 두 사람이 겹치는 해를 한 덩이로 */
-export function formatPair(mw, rel, nav, nameA, nameB) {
-  const out = ['## 두 사람의 결혼 시기 — 양쪽이 같은 체계에서 켜지는 해만 센 것'];
+/**
+ * 프롬프트용 — 두 사람이 겹치는 해를 한 덩이로.
+ * verdict(pairVerdict.js)를 주면 해마다 무작위 쌍 대비 높이를 붙이고, 근거 줄은 견줄 만한 해(남은 해 1·2위·물은 해·두드러진 해)에만 싣는다 —
+ * 무작위 쌍도 거의 매해 '양쪽 켜짐'이라, 해마다 근거를 다 실으면 모든 해가 근거 있어 보이고 값만 든다.
+ */
+export function formatPair(mw, rel, nav, nameA, nameB, verdict = null) {
+  const out = ['## 두 사람의 관계 시기 — 결혼 자리 신호가 양쪽 같은 체계에서 켜지는 해만 센 것(결혼하는 해를 점치는 표가 아니다)'];
   out.push('겹치는 체계가 없는 해는 0으로 둔다. 혼인은 두 사람의 시계가 같이 돌아야 일어난다고 보는 모델이다.');
+  const vy = new Map((verdict?.years ?? []).map((y) => [y.year, y]));
+  const d = verdict?.discrimination;
+  const detailed = new Set([d?.top, d?.second, ...(verdict?.standout ?? []), ...(verdict?.asked ?? [])].filter((y) => y != null));
+  if (verdict) {
+    out.push('해마다의 높이(무작위 쌍 대비)는 근거 번호에, 해를 가르는 값은 위 판정 지표에 있다. 근거 줄은 견줄 만한 해에만 싣는다.');
+  }
   // 이 모델은 아직 검증되지 않았다. 실측 한 건(실제 교제 시작 달)에서
   // 여자 쪽 명반은 144달 중 11위, 남자 쪽은 97위, 두 사람 합산은 12해 중
   // 5위였다 — 합산이 한쪽보다 나아지지 않았다. 사례가 하나뿐이라 결론은
@@ -195,12 +205,20 @@ export function formatPair(mw, rel, nav, nameA, nameB) {
   out.push('※ 이 합산 모델은 실측 사례가 하나뿐이고, 그 한 건에서 **합산이 한쪽 명반보다 낫지 않았다.** ' +
     '겹친 해를 근거로 삼되 "두 사람이 같이 켜졌으니 더 확실하다"고는 말하지 말 것.');
   for (const r of mw.rows) {
-    if (!r.both) { out.push(`${r.year}: 겹치는 체계 없음 — ${nameA} ${r.a.systems.join('·') || '없음'} / ${nameB} ${r.b.systems.join('·') || '없음'}`); continue; }
-    out.push(`${r.year}: 양쪽 켜짐 (겹친 체계 ${r.sharedSystems.join('·') || '없음'})`);
+    const y = vy.get(r.year);
+    const past = y?.past ? ' (거의 지난 해 — 앞으로의 시기로 쓰지 말 것)' : '';
+    if (!r.both) { out.push(`${r.year}: 겹치는 체계 없음${past} — ${nameA} ${r.a.systems.join('·') || '없음'} / ${nameB} ${r.b.systems.join('·') || '없음'}`); continue; }
+    const height = y?.z >= 1 ? ' · 두드러짐' : '';
+    out.push(`${r.year}: 양쪽 켜짐 (겹친 체계 ${r.sharedSystems.join('·') || '없음'})${height}${past}`);
+    if (verdict && (y?.past || !detailed.has(r.year))) continue;
     out.push(`  ${nameA} — ${r.a.hits.map((h) => h.why).join(' / ')}`);
     out.push(`  ${nameB} — ${r.b.hits.map((h) => h.why).join(' / ')}`);
   }
-  if (mw.best) {
+  if (verdict) {
+    // 어느 해가 두터운지는 판정 지표가 정한다 — 여기서 따로 "가장 두터운 해"를 세우면 구분도 "없음"과 부딪친다
+    out.push(d?.level === '없음' ? '어느 해가 두드러진다고 가를 수 없다(판정 지표 후보 구분도 없음) — 해를 고르지 말 것.'
+      : `판정 지표가 가른 해(관계 신호가 센 해 — 결혼하는 해로 옮기지 말 것): ${d.top}${d.level === '약함' && d.second ? `, ${d.second}(근소)` : ''}`);
+  } else if (mw.best) {
     out.push(`가장 두터운 해: ${mw.best.year}${mw.second ? `, 그다음 ${mw.second.year}` : ''}`);
   } else {
     out.push('이 기간 안에 양쪽이 같이 켜지는 해가 없다. 시기를 만들어내지 말 것.');

@@ -88,13 +88,19 @@ export function pairLedger(c) {
 /**
  * 궁합의 시기·층 근거 — 두 사람의 결혼 자리 신호가 해마다 어디서 켜지는지(hires/pair.js marriageWindow).
  * 결혼 시기를 점치는 값이 아니라 두 사람의 흐름이 겹치는 해라는 한계를 붙인다.
+ * verdict(hires/pairVerdict.js)를 주면 거의 지난 해는 빼고(1인 명반 근거표의 지난 구간과 같게), 해마다 무작위 쌍 대비 높이를 붙인다 —
+ * '함께 켜짐'은 무작위 쌍도 거의 매해라 그것만으로는 인용할 근거가 아니다.
  */
-export function pairTimeLedger(mw, max = 12) {
+export function pairTimeLedger(mw, max = 12, verdict = null) {
   const rows = [];
   const sys = (x) => (x?.systems?.length ? x.systems.join('·') : '없음');
+  const vy = new Map((verdict?.years ?? []).map((y) => [y.year, y]));
   for (const r of mw?.rows ?? []) {
+    const y = vy.get(r.year);
+    if (y?.past) continue;
     rows.push({ system: '두 사람', field: `${r.year} 관계 자리 신호`,
-      value: `첫째 ${sys(r.a)} / 둘째 ${sys(r.b)}${r.both ? ` · 함께 켜짐${r.sharedSystems?.length ? `(같은 체계 ${r.sharedSystems.join('·')})` : ''}` : ''}`,
+      value: `첫째 ${sys(r.a)} / 둘째 ${sys(r.b)}${r.both ? ` · 함께 켜짐${r.sharedSystems?.length ? `(같은 체계 ${r.sharedSystems.join('·')})` : ''}` : ''}`
+        + (y ? ` · 무작위 쌍 평균 대비 ${y.z > 0 ? '+' : ''}${y.z} 표준편차` : ''),
       note: '', limits: '두 사람 흐름이 겹치는 해 — 결혼 시기 예측이 아니다(사례 검증 미통과)' });
   }
   return rows.slice(0, max).map((x, i) => ({ id: `${TIME_PREFIX}${i + 1}`, ...x }));

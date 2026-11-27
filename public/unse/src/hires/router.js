@@ -24,11 +24,12 @@ const RULES = [
   { domain: '자녀', words: ['아이', '자녀', '출산', '임신', '아기', '둘째', '첫째'] },
   // 배우자·남편·아내가 없어서 "내 배우자는 어떤 사람이야"가 '어떤 사람'에만 걸려 성향 질문으로 갔고,
   // 배우자 구획 대신 "결혼경험: 말하지 말 것"만 실려 갔다(2026-10-19 답변 품질 전수 점검)
+  // 이혼·파혼·별거가 없어서 "이혼할까 고민이야"가 분야 없이 가 연애 모듈(되돌리기 어려운 관계 선택)이 붙지 않았다(2026-11-27 검토)
   { domain: '결혼', words: ['결혼', '혼인', '예식', '상견례', '약혼', '청혼', '웨딩', '신혼',
-                            '배우자', '남편', '아내', '와이프', '신랑', '신부', '배필', '미래의 짝'] },
+                            '배우자', '남편', '아내', '와이프', '신랑', '신부', '배필', '미래의 짝', '이혼', '파혼', '별거'] },
   // 데이트·궁합·남자친구가 없어서 "오늘 데이트 어떨까", "남자친구랑 궁합"이 폴백(직업)으로 떨어졌다(2026-10-19 전수 점검)
   { domain: '관계', words: ['연애', '애인', '남친', '여친', '썸', '소개팅', '이별', '재회', '인연', '짝',
-                            '데이트', '남자친구', '여자친구', '궁합', '연인', '애정', '사귀', '고백', '좋아하는 사람', '헤어진', '전 애인'] },
+                            '데이트', '남자친구', '여자친구', '궁합', '연인', '애정', '사귀', '고백', '좋아하는 사람', '헤어진', '헤어지', '헤어질', '전 애인'] },
   // '직업'·'적성' 이 빠져 있었다. "직업 어때"가 직업으로 간 것은 낱말이
   // 걸려서가 아니라 **폴백이 마침 직업이라서**였고, 그래서 "직업이랑 재물
   // 어때"는 재물만 잡히고 직업은 통째로 빠졌다.
@@ -240,10 +241,11 @@ function spanFromQuestion(q, thisYear) {
     const lo = Math.min(...years);
     const to = Math.max(...years);
     const from = lo !== to ? lo : (lo > thisYear ? lo - 1 : lo);
-    return { fromYear: from, years: Math.max(1, Math.min(10, to - from + 1)), periodExplicit: true };
+    // asked — 질문이 실제로 물은 해. 앞 한 해(준비기)는 계산에만 붙이고, 판정 지표의 "가장 센 구간"은 물은 해에서 고른다
+    return { fromYear: from, years: Math.max(1, Math.min(10, to - from + 1)), periodExplicit: true, asked: [lo, to] };
   }
-  if (/올해|금년|이번 ?해/.test(q)) return { fromYear: thisYear, years: 1, periodExplicit: true };
-  if (/내년|다음 ?해/.test(q)) return { fromYear: thisYear, years: 2, periodExplicit: true };
+  if (/올해|금년|이번 ?해/.test(q)) return { fromYear: thisYear, years: 1, periodExplicit: true, asked: [thisYear, thisYear] };
+  if (/내년|다음 ?해/.test(q)) return { fromYear: thisYear, years: 2, periodExplicit: true, asked: [thisYear + 1, thisYear + 1] };
   if (/앞으로|향후|몇 ?년|장기/.test(q)) return { fromYear: thisYear, years: 5, periodExplicit: true };
   return { fromYear: thisYear, years: 3, periodExplicit: false };
 }
@@ -481,9 +483,53 @@ export function inheritPlan(plan, prev) {
       needsWealth: plan.needsWealth || prev.needsWealth,
       hasNegativeCandidate: NEGATIVE_CANDIDATES[domains[0]] ?? false,
     } : {}),
-    ...(takePeriod ? { fromYear: prev.fromYear, years: prev.years } : {}),
+    ...(takePeriod ? { fromYear: prev.fromYear, years: prev.years, asked: prev.asked } : {}),
     inherited: true,
     pipeline: pipelineFor(domains, flags),
+  };
+}
+
+/**
+ * 신년운세(한 해 리딩)를 청하는가 — 청하면 그 해(양력), 아니면 null.
+ * "2027년 운세는 어때?" 같은 짧은 시기 질문은 지금처럼 시기 모양으로 답하고, 한 해 전체 리딩을 청할 때만 잡는다.
+ * 해를 말하지 않은 "신년운세"는 11·12월이면 이듬해, 그 밖에는 올해다.
+ */
+const YEARLY = /신년\s?운세|신년\s?리딩|한\s?해\s?(운세|리딩)|연간\s?(운세|리딩)|(올해|금년|내년|20\d{2}\s?년)\s?(전체\s?)?(운세\s?(전체|총정리|리딩)|신년\s?운세)/;
+export function yearlyOf(question, civilYear, month) {
+  const q = String(question ?? '');
+  if (!YEARLY.test(q)) return null;
+  const y = q.match(/(20\d{2})\s?년/);
+  if (y) return Number(y[1]);
+  if (/내년|다음 ?해/.test(q)) return civilYear + 1;
+  if (/올해|금년|이번 ?해/.test(q)) return civilYear;
+  return month >= 11 ? civilYear + 1 : civilYear;
+}
+
+/** 신년운세의 기본 요청 항목 — 사용자가 "요청 항목: …"을 쓰지 않았을 때 */
+export const YEARLY_ITEMS = ['총운', '직업·커리어', '재물', '애정·결혼', '건강', '학업·자기계발', '주거·이동', '대인관계'];
+
+/** "요청 항목: 총운, 직업, …" 꼴의 항목 목록. 없으면 null */
+export function requestItemsOf(question) {
+  const m = String(question ?? '').match(/요청\s?항목\s*[:：]\s*([^\n]+)/);
+  if (!m) return null;
+  const items = m[1].split(/[,，、]|\s및\s/).map((s) => s.replace(/[.。]+$/, '').trim()).filter((s) => s && s.length <= 20);
+  return items.length ? [...new Set(items)].slice(0, 12) : null;
+}
+
+/**
+ * 신년운세의 계산 계획 — 그 한 해만, 분야는 질문에 나온 셋(없으면 직업·재물·결혼).
+ * 한 해 리딩이라 판정·선택·횟수·점시 경고와 평생 재물 계산은 싣지 않는다(문맥만 길어진다).
+ */
+export function yearlyPlan(plan, year) {
+  const domains = plan.fallback ? ['직업', '재물', '결혼'] : plan.domains;
+  return {
+    ...plan, domains, primary: domains[0], matched: true, fallback: false,
+    fromYear: year, years: 1, periodExplicit: true, yearly: year, asked: [year, year],
+    requestItems: requestItemsOf(plan.question) ?? YEARLY_ITEMS,
+    asksCount: false, asksOutcome: false, asksStayOrGo: false, asksChoice: false,
+    needsHorary: false, needsDay: false, asksDay: false, traitsOnly: false,
+    needsWealth: false, needsWindfall: false, needsLifetime: false, needsPlace: false, cities: [],
+    pipeline: pipelineFor(domains),
   };
 }
 

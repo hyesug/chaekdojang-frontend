@@ -585,6 +585,12 @@ const BUILDERS = {
   주거: homeProfile, 이사: homeProfile,
 };
 
+/**
+ * 분야가 쓰는 프로파일 종류 — 만드는 함수가 같으면 같은 프로파일이다(직업·이직·재물 → 직업 프로파일).
+ * 직업과 재물을 함께 물으면 똑같은 직업 프로파일이 두 번 실렸다(질문마다 1천 자 남짓). 종류마다 한 번만 세운다
+ */
+export const profileKindOf = (domain) => BUILDERS[domain] ?? null;
+
 /** 질문 분야에 맞는 프로파일 하나 */
 export function profileFor(input, domain, st = null) {
   const f = BUILDERS[domain];

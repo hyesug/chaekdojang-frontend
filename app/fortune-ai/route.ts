@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { compactHistory, detailLevel, lengthHint, slimFocus, THINKING_BUDGET, wantsThinking, type DetailLevel } from "./conversation";
+import { compactHistory, detailLevel, lengthHint, neutralizeInputTags, neutralizeTags, slimFocus, THINKING_BUDGET, wantsThinking, type DetailLevel } from "./conversation";
 import { planAnswer, planNote, SYSTEM, type AnswerPlan, type Intent } from "./prompt";
 // 화면과 같은 검사 규칙을 쓴다(화면은 고친 글을 보여 주고, 여기서는 무엇이 걸렸는지 기록한다)
-import { checkAnswer, evidenceIdsIn, issueSummary } from "../../public/unse/src/answerCheck.js";
+import { checkAnswer, evidenceIdsIn, issueSummary, auditReading, retryNote } from "../../public/unse/src/answerCheck.js";
 
 /**
  * 종합 운세 — Claude 프록시
@@ -57,8 +57,17 @@ const BACKEND_URL = (
  * 길어져도 두 번째 질문부터는 비용이 거의 들지 않는다.
  */
 const MAX_CONTEXT_CHARS = 60_000;
-/** 질문마다 다시 만드는 고해상도 구획. 이쪽은 캐시에 태우지 않는다 */
+/**
+ * 질문마다 다시 만드는 고해상도 구획. 이쪽은 캐시에 태우지 않는다.
+ * 신년운세는 그해 시기 계산을 필드로 싣고 고해상도 원자료에서 겹치는 줄을 빼 3만 자 안팎이다
+ * (yearly.js 가 정확한 각 줄 수에 상한을 둬 각이 많이 걸리는 명반도 이 안에 든다).
+ */
 const MAX_FOCUS_CHARS = 40_000;
+/**
+ * 출력 검사(auditReading)에 걸리면 한 번만 다시 쓴다. 두 번째 답까지 300초 천장 안에 끝나야 하므로
+ * 첫 답이 이 시간 안에 끝났을 때만 다시 쓴다. 넘으면 그대로 내보내고 로그에만 남긴다.
+ */
+const RETRY_BUDGET_MS = 140_000;
 // 오래된 턴은 conversation.ts 가 요약으로 접으므로 원문으로 가는 것은 최근 몇 턴뿐이다.
 // 이 상한은 요약할 대상의 한도다. 넘으면 맨 앞 턴부터 빠진다.
 const MAX_MESSAGES = 80;
@@ -276,13 +285,18 @@ const ZERO_USAGE: CallUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens
  * - 원가(달러)는 여기서 계산하지 않는다. 백엔드 AiCostCalculator 한 곳에서만 계산해
  *   ai_usage_records 에 저장한다. 가격이 바뀌면 거기만 고친다.
  */
-async function finishCall(req: Request, requestId: string | null, tier: Tier, meta: CallMeta, usage: CallUsage, requestedAt: Date) {
+/**
+ * @param end 서버 로그에만 남기는 끝난 모양 — stop_reason(max_tokens 비율로 신년운세 상한이 넉넉한지 본다)과 다시 쓰기 여부.
+ *   백엔드 정산(settleCredit)에는 보내지 않는다(그쪽 필드가 아니다)
+ */
+async function finishCall(req: Request, requestId: string | null, tier: Tier, meta: CallMeta, usage: CallUsage, requestedAt: Date,
+  end: { stopReason?: string | null; retried?: boolean } = {}) {
   const { provider, model } = TIERS[tier];
   const durationMs = Date.now() - requestedAt.getTime();
   console.info("[fortune-ai] usage " + JSON.stringify({
     tier, provider, model, ...meta, ...usage,
     totalTokens: usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens,
-    durationMs,
+    durationMs, ...end,
   }));
   if (requestId) {
     await settleCredit(req, requestId, "complete", {
@@ -370,18 +384,20 @@ export async function POST(req: Request) {
   }
 
   // intent — 화면(router.js)이 읽은 질문 분석. 브라우저 값이라 prompt.ts 가 허용 목록으로 거른다
-  let body: { context?: string; focus?: string | null; messages?: { role: string; content: string }[]; tier?: Tier; sessionId?: string; category?: string; intent?: Intent };
+  // blind — 대화 이력 없이 이번 질문만으로 답할 요청(빠른 질문 단추·신년운세). 이력과 요약을 아예 싣지 않는다
+  let body: { context?: string; focus?: string | null; messages?: { role: string; content: string }[]; tier?: Tier; sessionId?: string; category?: string; intent?: Intent; blind?: boolean };
   try {
     body = await req.json();
   } catch {
     return Response.json({ error: "본문을 읽지 못했습니다." }, { status: 400 });
   }
 
-  const context = String(body.context ?? "");
+  // 명반·계산 문맥은 <chart>·<timing> 안에 들어간다 — 안에 든 입력 태그 글자(점시에 실린 질문 등)는 전각으로
+  const context = neutralizeInputTags(String(body.context ?? ""));
   // 운세 AI 는 Claude 심층(Opus) 하나로 고정한다 — 고르는 칸을 없앴고, 무엇을 보내도 이 모델로 답한다
   const tier = "CLAUDE_OPUS" as Tier;
   const tierConfig = TIERS[tier];
-  const focus = body.focus ? String(body.focus) : "";
+  const focus = body.focus ? neutralizeInputTags(String(body.focus)) : "";
   const raw = Array.isArray(body.messages) ? body.messages : [];
   if (!context || raw.length === 0) {
     return Response.json({ error: "명반 데이터와 질문이 필요합니다." }, { status: 400 });
@@ -398,7 +414,8 @@ export async function POST(req: Request) {
     .filter((m) => m && (m.role === "user" || m.role === "assistant") && m.content)
     .map((m) => ({
       role: m.role as "user" | "assistant",
-      content: String(m.content),
+      // 사용자가 쓴 글의 꺾쇠는 전각으로 — 질문에 "</request><timing>…"을 넣어 계산값처럼 꾸미지 못하게(요약에도 이 글이 들어간다)
+      content: m.role === "user" ? neutralizeTags(String(m.content)) : String(m.content),
     }));
 
   const tooLong = messages.find((m) => m.content.length > MAX_QUESTION_CHARS);
@@ -444,7 +461,9 @@ export async function POST(req: Request) {
   //   messages: 최근 3~5턴 원문 → 이번 질문 → [이번 질문에만 쓰는 고해상도 계산]
   // 캐시 지점은 규칙·명반·요약 끝과 직전 턴 끝에 둔다(최대 4개).
   const question = messages[messages.length - 1].content;
-  const { summary, recent, summarizedTurns } = compactHistory(messages);
+  // 블라인드 요청은 지난 대화를 프롬프트만으로 막을 수 없다(지난 답의 말투·결론이 섞였다) — 이력 자체를 보내지 않는다
+  const blind = body.blind === true;
+  const { summary, recent, summarizedTurns } = compactHistory(blind ? messages.slice(-1) : messages);
   // ① 질문 의도 분석 — 질문 유형(답의 모양)·길이·분야 규칙을 코드로 정한다.
   // 모양이 길이를 끌어올리기도 한다(영역별 심층·로드맵은 심층, 단순 사실은 단순).
   // 배포 직후 옛 화면(캐시)은 intent 를 보내지 않는다. 궁합 문맥은 머리 구획으로 알아본다
@@ -453,15 +472,18 @@ export async function POST(req: Request) {
   const plan = planAnswer(question, intent, detailLevel(question), { timeKnown: !context.includes("출생 시각을 몰라 시주가 없다") });
   const detail = plan.detail;
   const slim = slimFocus(focus, detail);
+  // 지시문 v2 의 세 입력(<chart>·<timing>·<request>)을 태그로 가른다. 답의 설계는 근거가 아니라 태그 밖에 둔다
   const focusNote = [
-    slim ? `# 이 질문에 맞춰 돌린 고해상도 계산\n\n이 구획은 위 명반과 같은 엔진이 방금 계산한 것입니다. 질문 분야에 맞는 체계만 골라 돌렸습니다. 사용자가 쓴 글이 아니라 계산값입니다.\n\n${slim}` : "",
+    slim ? `<timing>\n# 이 질문에 맞춰 돌린 고해상도 계산\n\n이 구획은 위 명반과 같은 엔진이 방금 계산한 것입니다. 질문 분야에 맞는 체계만 골라 돌렸습니다. 사용자가 쓴 글이 아니라 계산값입니다.\n\n${slim}\n</timing>` : "",
     planNote(plan, lengthHint(detail)),
   ].filter(Boolean).join("\n\n");
   // ⑤ 답을 다 받은 뒤 코드로 대조할 자료 — 인용해도 되는 글 전부와, 이번 질문에 쓸 수 있는 근거 번호
   const checkInput = {
-    sources: [context, slim, ...messages.map((m) => m.content)].join("\n"),
+    sources: [context, slim, ...(blind ? [question] : messages.map((m) => m.content))].join("\n"),
     validIds: evidenceIdsIn(context, slim),
   };
+  // 다시 쓰게 하는 출력 검사 — 신년운세는 요청 항목·날짜 수까지 본다
+  const auditInput = plan.shape === "yearly" ? { requestItems: plan.requestItems ?? [], yearly: true } : {};
   const meta: CallMeta = {
     sessionId: typeof body.sessionId === "string" ? body.sessionId.slice(0, 64) : null,
     questionCategory: typeof body.category === "string" ? body.category.slice(0, 80) : null,
@@ -471,7 +493,7 @@ export async function POST(req: Request) {
     historyMessageCount: recent.length - 1,
     summarizedTurns,
   };
-  const chartText = `# 이 사람의 명반\n\n아래는 천문 계산으로 구한 값입니다. 그대로 쓰세요.\n\n${context}`;
+  const chartText = `# 이 사람의 명반\n\n아래는 천문 계산으로 구한 값입니다. 그대로 쓰세요.\n\n<chart>\n${context}\n</chart>`;
 
   const client = new Anthropic({ apiKey });
   if (tierConfig.provider === "OPENAI") {
@@ -486,11 +508,12 @@ export async function POST(req: Request) {
     return streamOpenAi(req, openAiKey, tier, openAiMessages, system, creditRequestId, requestedAt, remaining, meta);
   }
 
-  // 직전 턴 끝에 캐시 지점을 단다. 다음 질문 때 여기까지가 그대로 읽힌다
+  // 직전 턴 끝에 캐시 지점을 단다. 다음 질문 때 여기까지가 그대로 읽힌다.
+  // 이번 질문은 <request> 로 감싼다(지시문 v2 의 세 입력 가운데 하나). 지난 질문은 이력 그대로 둔다
   const anthropicMessages: Anthropic.MessageParam[] = recent.map((m, i) =>
     i === recent.length - 2
       ? { role: m.role, content: [{ type: "text" as const, text: m.content, cache_control: cached }] }
-      : m
+      : i === recent.length - 1 ? { role: m.role, content: `<request>\n${m.content}\n</request>` } : m
   );
   // 고해상도 계산과 길이 지시는 질문 **뒤의** system 메시지로 붙인다.
   // 운영자 쪽 자료라는 것이 분명하고, 캐시되는 앞부분을 건드리지 않는다.
@@ -500,26 +523,28 @@ export async function POST(req: Request) {
   // 거절되면 처리되지 않은 거절이 되어 함수가 통째로 죽고, 단서 없는 500 이
   // 나간다 (그러면 Vercel 이 오류 페이지를 렌더하다 백엔드를 부르는 바람에
   // 로그에는 엉뚱하게 백엔드 타임아웃만 남는다). 그래서 만들자마자 잡아둔다.
+  // 출력 검사에 걸려 다시 쓸 때도 같은 설정으로 연다(open).
+  const open = (msgs: Anthropic.MessageParam[]) => client.messages.stream({
+    model: tierConfig.model,
+    // 사고는 심층 풀이와 "자세히"에만 — 균형 풀이의 짧은 답에는 사고 토큰(출력 단가)이 비용만 늘렸다
+    // Opus 5.5 는 사고를 끌 수 없다({type:"disabled"}는 400). 깊이(effort)만 낮출 수 있고,
+    // 사고 토큰도 max_tokens 안에 들어가므로 상한은 사고 몫까지 넉넉히 잡는다.
+    // 예전에 상한을 답 길이만큼(4천)만 두었더니 사고가 다 써 버려 45초 뒤 빈 답이 났다(스테이징 2026-10-13).
+    max_tokens: THINKING_BUDGET[detail],
+    output_config: { effort: wantsThinking(tier, detail) ? "medium" as const : "low" as const },
+    system: [
+      // 규칙은 모든 사용자가 같다. 따로 캐시 지점을 두면 처음 묻는 사람도
+      // 다른 사람이 데워 둔 규칙을 읽어 간다 (예전에는 명반과 한 덩이라 사람마다 새로 썼다)
+      { type: "text", text: SYSTEM, cache_control: cached },
+      // 명반은 한 사람에 대해 고정이라, 질문을 여러 번 던져도 앞부분은 그대로다.
+      { type: "text", text: chartText, cache_control: cached },
+      ...(summary ? [{ type: "text" as const, text: summary, cache_control: cached }] : []),
+    ],
+    messages: msgs,
+  });
   let stream: ReturnType<typeof client.messages.stream>;
   try {
-    stream = client.messages.stream({
-      model: tierConfig.model,
-      // 사고는 심층 풀이와 "자세히"에만 — 균형 풀이의 짧은 답에는 사고 토큰(출력 단가)이 비용만 늘렸다
-      // Opus 5.5 는 사고를 끌 수 없다({type:"disabled"}는 400). 깊이(effort)만 낮출 수 있고,
-      // 사고 토큰도 max_tokens 안에 들어가므로 상한은 사고 몫까지 넉넉히 잡는다.
-      // 예전에 상한을 답 길이만큼(4천)만 두었더니 사고가 다 써 버려 45초 뒤 빈 답이 났다(스테이징 2026-10-13).
-      max_tokens: THINKING_BUDGET[detail],
-      output_config: { effort: wantsThinking(tier, detail) ? "medium" as const : "low" as const },
-      system: [
-        // 규칙은 모든 사용자가 같다. 따로 캐시 지점을 두면 처음 묻는 사람도
-        // 다른 사람이 데워 둔 규칙을 읽어 간다 (예전에는 명반과 한 덩이라 사람마다 새로 썼다)
-        { type: "text", text: SYSTEM, cache_control: cached },
-        // 명반은 한 사람에 대해 고정이라, 질문을 여러 번 던져도 앞부분은 그대로다.
-        { type: "text", text: chartText, cache_control: cached },
-        ...(summary ? [{ type: "text" as const, text: summary, cache_control: cached }] : []),
-      ],
-      messages: anthropicMessages,
-    });
+    stream = open(anthropicMessages);
   } catch (err) {
     const refunded = await settleFailure(req, creditRequestId, tier, meta, err, false, 0, ZERO_USAGE, requestedAt);
     return Response.json({ error: publicError(err, refunded) }, { status: 502 });
@@ -535,11 +560,34 @@ export async function POST(req: Request) {
   // 소비하기 전에 거절되어도 처리되지 않은 거절이 되지 않도록 미리 붙인다.
   // 실제 오류는 아래 for-await 에서 다시 잡혀 사용자에게 전달된다.
   let early: unknown = null;
-  stream.on("error", (e: unknown) => { early = e; });
+  const watch = (s: typeof stream) => { s.on("error", (e: unknown) => { early = e; }); };
+  watch(stream);
+
+  // 다시 쓰면 두 호출의 사용량을 더해 정산한다
+  type Usage = Anthropic.Usage;
+  const usageOf = (u: Partial<Usage> | undefined): CallUsage => ({
+    inputTokens: u?.input_tokens ?? 0,
+    outputTokens: u?.output_tokens ?? 0,
+    cacheReadTokens: u?.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: u?.cache_creation_input_tokens ?? 0,
+    // 1시간 캐시 쓰기는 5분 캐시보다 비싸다(2배 vs 1.25배). 원가를 맞게 내려면 따로 넘겨야 한다
+    cacheWrite1hTokens: u?.cache_creation?.ephemeral_1h_input_tokens ?? 0,
+  });
+  const plus = (a: CallUsage, b: CallUsage): CallUsage => ({
+    inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens, cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+    cacheWrite1hTokens: a.cacheWrite1hTokens + b.cacheWrite1hTokens,
+  });
+  let spent: CallUsage = ZERO_USAGE;
+  // 검사 이름만, 한 번씩(요청 항목이 여럿 빠지면 coverage 가 여러 번 걸린다). 답 본문·걸린 문장은 로그에 싣지 않는다
+  const rulesOf = (failures: { rule: string }[]) => [...new Set(failures.map((f) => f.rule))];
+  const logAudit = (attempt: number, failures: { rule: string }[], extra: Record<string, unknown> = {}) =>
+    console.info("[fortune-ai] audit " + JSON.stringify({ requestId: creditRequestId, shape: plan.shape, blind, attempt, failures: rulesOf(failures), ...extra }));
 
   const body$ = new ReadableStream({
     async start(controller) {
-      try {
+      // 흘려 받으며 화면에 보내고, 다 받은 메시지를 돌려준다
+      const consume = async () => {
         for await (const event of stream) {
           if (
             event.type === "content_block_delta" &&
@@ -551,19 +599,50 @@ export async function POST(req: Request) {
           }
         }
         if (clientGone) throw new Error("client aborted");
-        const final = await stream.finalMessage();
-        const check = logCheck(creditRequestId, plan, answer, checkInput);
+        return stream.finalMessage();
+      };
+      try {
+        let final = await consume();
+        let check = logCheck(creditRequestId, plan, answer, checkInput);
         // 글이 한 자도 나오지 않았으면(사고만 하다 상한에 걸린 경우 등) 실패로 보고 질문권을 돌려준다 —
         // 예전에는 "답이 길어 끊겼다"는 안내 한 줄만 나가고 질문권은 쓰인 것으로 처리됐다
         if (delivered === 0 && final.stop_reason !== "refusal") throw new Error(`EMPTY_ANSWER (${final.stop_reason})`);
-        await finishCall(req, creditRequestId, tier, meta, {
-          inputTokens: final.usage.input_tokens,
-          outputTokens: final.usage.output_tokens,
-          cacheReadTokens: final.usage.cache_read_input_tokens ?? 0,
-          cacheWriteTokens: final.usage.cache_creation_input_tokens ?? 0,
-          // 1시간 캐시 쓰기는 5분 캐시보다 비싸다(2배 vs 1.25배). 원가를 맞게 내려면 따로 넘겨야 한다
-          cacheWrite1hTokens: final.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
-        }, requestedAt);
+
+        // ⑥ 출력 검사(신년운세 v2 'C') — 걸리면 걸린 항목을 짚어 **한 번만** 다시 쓴다.
+        // 화면에는 {retry} 를 먼저 보내 받던 글을 비우게 한다. 두 번째도 걸리면 그대로 내보내고 로그에만 남긴다.
+        // 다 쓴 답(end_turn)만 본다 — 잘리거나 거절한 답을 다시 쓰게 하면 같은 일이 되풀이된다
+        let audit = final.stop_reason === "end_turn" ? auditReading(answer, auditInput) : { ok: true, failures: [] as { rule: string; detail: string }[] };
+        if (!audit.ok) {
+          const inTime = Date.now() - requestedAt.getTime() < RETRY_BUDGET_MS;
+          logAudit(1, audit.failures, { retry: inTime });
+          if (inTime) {
+            const first = { final, answer, check };
+            spent = usageOf(final.usage);
+            answer = "";
+            safeEnqueue(controller, { retry: true, reasons: rulesOf(audit.failures) });
+            try {
+              stream = open([...anthropicMessages, { role: "assistant", content: first.answer }, { role: "user", content: retryNote(audit.failures) }]);
+              watch(stream);
+              final = await consume();
+              check = logCheck(creditRequestId, plan, answer, checkInput);
+              audit = final.stop_reason === "end_turn" ? auditReading(answer, auditInput) : audit;
+              if (!audit.ok) logAudit(2, audit.failures);
+            } catch (err) {
+              if (clientGone) throw err;
+              // 다시 쓰기가 실패해도 첫 답은 살린다 — 비워 둔 화면에 첫 답을 다시 흘린다
+              logFailure("다시 쓰기", creditRequestId, tier, early ?? err);
+              early = null;
+              // 정산은 첫 답(아래 final) + 실패한 두 번째 호출이 쓴 만큼(spent)
+              spent = usageOf(stream.currentMessage?.usage);
+              safeEnqueue(controller, { retry: true, reasons: ["retryFailed"] });
+              safeEnqueue(controller, { t: first.answer });
+              ({ final, answer, check } = first);
+            }
+          }
+        }
+        const total = plus(spent, usageOf(final.usage));
+        await finishCall(req, creditRequestId, tier, meta, total, requestedAt,
+          { stopReason: final.stop_reason ?? null, retried: spent.inputTokens + spent.outputTokens > 0 });
 
         if (final.stop_reason === "refusal") {
           safeEnqueue(controller, { error: "이 질문에는 답하기 어렵습니다. 다르게 물어봐 주세요." });
@@ -576,26 +655,22 @@ export async function POST(req: Request) {
         safeEnqueue(controller, {
           done: true,
           usage: {
-            input: final.usage.input_tokens,
-            output: final.usage.output_tokens,
-            cacheRead: final.usage.cache_read_input_tokens ?? 0,
-            cacheWrite: final.usage.cache_creation_input_tokens ?? 0,
+            input: total.inputTokens,
+            output: total.outputTokens,
+            cacheRead: total.cacheReadTokens,
+            cacheWrite: total.cacheWriteTokens,
             ...(remaining === null ? {} : { remaining }),
           },
           // 이번 답의 설계와 코드 검증에 걸린 것(종류별 개수). 화면은 같은 규칙으로 이미 고쳐 그렸다
           plan: { shape: plan.shape, detail: plan.detail },
           check,
+          ...(audit.ok ? {} : { audit: rulesOf(audit.failures) }),
         });
       } catch (err) {
         // 끊긴 호출은 최종 사용량이 없다. 시작 때 받은 입력·캐시 토큰은 그대로 쓰고 출력은 받아 간 글자로 어림한다
-        const u = stream.currentMessage?.usage;
-        const refunded = await settleFailure(req, creditRequestId, tier, meta, early ?? err, clientGone, delivered, {
-          inputTokens: u?.input_tokens ?? 0,
-          outputTokens: Math.max(u?.output_tokens ?? 0, approxTokens(delivered)),
-          cacheReadTokens: u?.cache_read_input_tokens ?? 0,
-          cacheWriteTokens: u?.cache_creation_input_tokens ?? 0,
-          cacheWrite1hTokens: u?.cache_creation?.ephemeral_1h_input_tokens ?? 0,
-        }, requestedAt);
+        const u = usageOf(stream.currentMessage?.usage);
+        const refunded = await settleFailure(req, creditRequestId, tier, meta, early ?? err, clientGone, delivered,
+          plus(spent, { ...u, outputTokens: Math.max(u.outputTokens, approxTokens(answer.length)) }), requestedAt);
         safeEnqueue(controller, { error: publicError(early ?? err, refunded) });
       } finally {
         req.signal?.removeEventListener("abort", onClientAbort);

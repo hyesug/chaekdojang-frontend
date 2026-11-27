@@ -87,7 +87,9 @@ test('둘 중 하나를 물으면 하나를 고르게 하고, 두 사람은 순�
   const { readFileSync } = await import('node:fs');
   const PROMPT = readFileSync('app/fortune-ai/prompt.ts', 'utf8');
   assert.match(PROMPT, /## 둘 중 하나를 물으면 하나를 고르세요/);
-  assert.match(PROMPT, /첫 문장에서 계산이 더 가까운 쪽 하나를 고르세요/);
+  // 계산이 한쪽에 가까우면 첫 문장에서 고른다 — 가를 계산값이 없을 때만 그렇다고 밝힌다(2026-11-27 검토)
+  assert.match(PROMPT, /계산이 한쪽에 가까우면 첫 문장에서 그쪽을 고르세요/);
+  assert.match(PROMPT, /두 쪽을 가를 계산값이 없으면[^\n]*각 쪽을 받치는 값을 나란히/);
   assert.match(PROMPT, /"첫 번째 사람님", "두 번째 사람님"으로 부르세요/);
   const ai = readFileSync('public/unse/src/ai.js', 'utf8');
   assert.match(ai, /function showNames\(t\)/);

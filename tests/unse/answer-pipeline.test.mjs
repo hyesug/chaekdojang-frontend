@@ -19,7 +19,7 @@ import { natalLedger, timeLedger, formatLedger, ledgerMap, resolveEvidence, plai
 import { checkAnswer, evidenceIdsIn, issueSummary } from '../../public/unse/src/answerCheck.js';
 import { renderAnswer } from '../../public/unse/src/answerView.js';
 import { SYSTEM, FORMATS, MODULES, planAnswer, planNote } from '../../app/fortune-ai/prompt.ts';
-import { detailLevel, lengthHint } from '../../app/fortune-ai/conversation.ts';
+import { detailLevel, lengthHint, slimFocus } from '../../app/fortune-ai/conversation.ts';
 
 const NOW = new Date('2026-10-19T03:00:00Z');
 const FORM = { name: '가', gender: 'female', year: 1993, month: 3, day: 17, hour: 15, minute: 42, birthPlace: '여주', homePlace: '서울' };
@@ -83,8 +83,11 @@ test('이번 답의 설계에 모양·먼저 볼 근거·길이·분야 규칙�
   assert.match(note, /^# 이번 답의 설계/);
   assert.match(note, /질문 유형: 영역별 심층 분석 · 분야 직업/);
   assert.match(note, /### ① \(영역\)/);
-  assert.match(note, /명반 근거: \[번호\]/);
+  // v2 절대 규칙 3 — 카드의 근거 줄은 쉬운 말로만, 번호는 마지막 계산 근거표에만
+  assert.match(note, /근거: 체계 이름과 쉬운 말 한 줄\(번호 없이\)/);
+  assert.doesNotMatch(note, /명반 근거: \[번호\]/);
   assert.match(note, /## 종합 권고/);
+  assert.match(note, /## 계산 근거표 — 표 \| 체계 \| 계산값 \| 번호 \|/);
   assert.match(note, /자미두수 직업을 보는 자리.*베딕 D1 10궁·D10/);
   assert.match(note, /길이: 심층/);
   assert.match(note, /## 진로·이직 의사결정 해석 규칙/);
@@ -94,12 +97,18 @@ test('이번 답의 설계에 모양·먼저 볼 근거·길이·분야 규칙�
 
 test('공통 지시문은 줄이고, 분야 규칙은 공통 지시문에서 빠져 질문마다 붙는다', () => {
   assert.ok(SYSTEM.length < 12_000, `SYSTEM ${SYSTEM.length}자`);
-  assert.match(SYSTEM, /## 조심하는 말은 한 번만/);          // 리터럴이 끝까지 이어진다
-  assert.match(SYSTEM, /## 근거 번호 — 중요한 근거는 번호로/);
+  // 결론의 불확실성은 그 결론 옆에, 일반 면책만 맨 끝 한 번(2026-11-27 검토)
+  assert.match(SYSTEM, /## 불확실성은 그 결론 옆에/);
+  assert.match(SYSTEM, /일반 면책만 맨 끝 한 문장으로/);
+  assert.match(SYSTEM, /그 뒤에는 아무것도 쓰지 않는다\.$/);   // 리터럴이 끝까지 이어진다
+  // 신년운세 프롬프트 v2(2026-11-27) — 근거 번호는 본문이 아니라 마지막 근거표에서만
+  assert.match(SYSTEM, /기술적 표기는 마지막 근거표에서만 쓰고, 말줄임표\(…\)로 자르지 않는다/);
+  assert.match(SYSTEM, /번호를 만들거나 고치지 않고, 본문에는 붙이지 않는다/);
+  assert.doesNotMatch(SYSTEM, /## 근거 번호 — 중요한 근거는 번호로/);
   assert.match(SYSTEM, /여러 체계가 같은 뜻을 가리키는 것 \/ 한 체계만 말하는 것 \/ 서로 어긋나는 것 \/ 자료가 없어 판단할 수 없는 것/);
   assert.doesNotMatch(SYSTEM, /진로·이직 의사결정 해석 규칙|복권 질문에서|행운의 색을 말할 때/);
   for (const t of [SYSTEM, ...Object.values(MODULES), ...Object.values(FORMATS).map((f) => f.body)]) {
-    assert.ok(!t.includes('${') && !t.includes('{{CARD}}'));
+    assert.ok(!t.includes('${') && !t.includes('{{CARD}}') && !t.includes('{{EVIDENCE}}'));
   }
   assert.match(MODULES.remedy, /성형·수술·문신·헌혈/);
   assert.match(MODULES.remedy, /이 대응은 예시일 뿐/);
@@ -123,8 +132,10 @@ test('출생 명반 근거 번호가 문맥의 접은 줄과 정확히 같다', 
 test('질문별 계산 맨 앞에 시기·층 근거 번호표가 붙는다(성향만 묻는 질문은 빼고)', () => {
   const f = focusFor('나한테 맞는 직업과 직업적으로 성공하는 방향은?', { fortune, forecast, form: FORM });
   assert.match(f, /^## 근거 번호 — 이 질문의 시기·층 값/);
-  assert.match(f, /\[TM1\] 사주 · 지금 10년 운\(대운\): 戊午/);
-  assert.match(f, /\[직업\] 원국 관록궁: 원국 관록궁 亥 · 공궁/);
+  // 단순 답(원자료 구획을 빼는 답)은 번호표가 값을 그대로 싣는다
+  const short = slimFocus(f, 'short');
+  assert.match(short, /\[TM1\] 사주 · 지금 10년 운\(대운\): 戊午/);
+  assert.match(short, /\[직업\] 원국 관록궁: 원국 관록궁 亥 · 공궁/);
   // 같은 한계 문구는 한 번만
   assert.equal(f.match(/연 1° 진행/g)?.length ?? 0, 1);
   const tm = timeLedger(buildHiRes(fortune, forecast, routeQuestion('2027년 운세', 2026)).json);
@@ -139,7 +150,11 @@ test('번호는 엔진 계산값 이름표로 바뀌고, 없는 번호는 지워
   const map = ledgerMap(natalLedger(fortune));
   const out = resolveEvidence('명반 근거: [SJ4] [ZW99] [SJ4]', map);
   assert.match(out, /⟦사주 · 십신 비겁 0 · 식상 1/);
-  assert.ok(out.match(/⟦([^⟧]*)⟧/)[1].length <= 46, '이름표는 짧게 자른다');
+  // 이름표는 자르지 않는다 — 46자에서 자르던 때 복사한 답에 "(자미두수 · … 천동화…)"가 남았다(신년운세 v2 검토)
+  const long = { id: 'TM9', system: '자미두수', field: '2027 유년 천동화권', value: '유년 복덕궁·원국 관록궁·대한 부모궁(酉) · 겹침 대한 천동화록 · 생년 천동화과' };
+  const chip = resolveEvidence('| 자미 | 겹침 | [TM9] |', ledgerMap([long])).match(/⟦([^⟧]*)⟧/)[1];
+  assert.equal(chip, `${long.system} · ${long.field} ${long.value}`);
+  assert.doesNotMatch(plainEvidence(`⟦${chip}⟧`), /…/);
   assert.doesNotMatch(out, /ZW99|\[SJ4\]/);
   assert.equal(out.match(/⟦/g).length, 1, '한 줄의 같은 근거는 한 번만');
   assert.match(plainEvidence(out), /\(사주 · 십신/);
@@ -152,12 +167,18 @@ const SOURCES = '[SJ1] 일간 丁 · [ZW8] 관록궁 해궁 — 공궁\n2026(33�
 const check = (t, o = {}) => checkAnswer(t, { sources: SOURCES, ...o });
 
 test('없는 근거 번호·흉내 낸 이름표·단정 부사는 고친다', () => {
-  const r = check('## 핵심 결론\n직업 기회가 커지는 해예요. [SJ1] [ZW77]\n반드시 잘 됩니다. ⟦사주 · 가짜 값⟧');
-  assert.match(r.text, /\[SJ1\]/);
+  const r = check('## 핵심 결론\n직업 기회가 커지는 해예요. [SJ1] [ZW77]\n반드시 잘 됩니다. ⟦사주 · 가짜 값⟧\n## 계산 근거표\n| 사주 | 일간 丁 | [SJ1] |');
+  // v2 절대 규칙 3 — 번호는 계산 근거표에만 남고, 본문에 붙은 번호는 뗀다
+  const [body, table] = r.text.split('## 계산 근거표');
+  assert.doesNotMatch(body, /\[SJ1\]/);
+  assert.match(table, /\| 사주 \| 일간 丁 \| \[SJ1\] \|/);
   assert.doesNotMatch(r.text, /ZW77|반드시|⟦/);
   assert.match(r.text, /사주 · 가짜 값/);              // 평문으로 풀려 칩이 되지 않는다
   const s = issueSummary(r.issues);
-  assert.equal(s.unknownEvidence, 1); assert.equal(s.forgedChip, 1); assert.equal(s.absolute, 1);
+  assert.equal(s.unknownEvidence, 1); assert.equal(s.forgedChip, 1); assert.equal(s.absolute, 1); assert.equal(s.idInBody, 1);
+  // 단순 사실 답의 "근거:" 줄, 사건 판정의 근거 요약은 번호를 그대로 둔다
+  assert.match(check('타고난 나는 등불 같은 불이에요.\n근거: 사주 · 일간 丁 [SJ1]', { shape: 'fact' }).text, /\[SJ1\]/);
+  assert.match(check('## 한 줄 결론\n유지가 우세해요.\n## 근거 요약\n- 사주 [SJ1] / 해석', { shape: 'event' }).text, /\[SJ1\]/);
 });
 
 test('자료에 없는 연도·확률·분할도를 쓴 문장, 확정 예언 문장은 뺀다 — 근거 있는 문장은 남긴다', () => {
@@ -264,7 +285,18 @@ test('화면은 검증·근거 변환을 거친 글을 그리고, 서버에 질�
   assert.match(route, /const intent = body\.intent \?\? \(\/\^## 두 사람\$\/m\.test\(context\) \? \{ pair: true \} : null\);/);
   assert.match(route, /const plan = planAnswer\(question, intent, detailLevel\(question\), \{ timeKnown: !context\.includes\("출생 시각을 몰라 시주가 없다"\) \}\);/);
   assert.match(route, /planNote\(plan, lengthHint\(detail\)\)/);
-  assert.match(route, /const check = logCheck\(creditRequestId, plan, answer, checkInput\);/);
+  assert.match(route, /let check = logCheck\(creditRequestId, plan, answer, checkInput\);/);
+  // 블라인드 요청은 이력과 요약을 아예 보내지 않는다 — 화면과 서버가 두 겹으로 막는다(신년운세 v2 B-2)
+  assert.match(route, /compactHistory\(blind \? messages\.slice\(-1\) : messages\)/);
+  assert.match(ai, /const history = \(blind \? session\.messages\.slice\(-1\) : session\.messages\)/);
+  assert.match(ai, /ask\(quick\[\+b\.dataset\.q\]\[1\], \{ blind: true \}\)/);
+  // 출력 검사에 걸리면 걸린 항목을 짚어 한 번만 다시 쓴다(신년운세 v2 C)
+  assert.match(route, /auditReading\(answer, auditInput\)/);
+  assert.match(route, /retryNote\(audit\.failures\)/);
+  assert.match(ai, /else if \(ev\.retry\)/);
+  // 세 입력을 태그로 가른다
+  assert.match(route, /<chart>\\n\$\{context\}\\n<\/chart>/);
+  assert.match(route, /<request>\\n\$\{m\.content\}\\n<\/request>/);
   // 로그에 답 본문은 싣지 않는다
   assert.doesNotMatch(route, /check " \+ JSON\.stringify\(\{[^}]*answer[,}]/);
 });
@@ -317,20 +349,28 @@ test('사건 판정 설계에 완성도·분야별 후보·출력 형식·판정
   const note = planNote(p, lengthHint(p.detail));
   assert.match(note, /질문 유형: 사건 판정/);
   assert.match(note, /## 입력 완성도 \(코드가 계산 — 첫 줄에 그대로\)\n일부 부족 — 빠진 것: 출생 시각/);
-  assert.match(note, /- 직업: 현 직장 유지 \/ 같은 지역 이직 \/ 타지역 이직 \/ 휴직·독립 등 구조 변화/);
-  assert.match(note, /\| 분야 \| 최우선 시나리오 \| 리딩 신뢰도 \| 2위 시나리오 \| 현실화 조건 \|/);
+  assert.match(note, /- 직업: 현 직장·업무 유지 \/ 내부 이동·업무 변화 \/ 외부 이직\(독립 포함\) \/ 준비하지만 기간 안에 성사 안 됨/);
+  // 신뢰도 한 칸 대신 판정 지표를 따로(신호 강도·후보 구분도)
+  assert.match(note, /\| 분야 \| 신호 강도 \| 후보 구분도 \| 최우선 시나리오 \| 현실화 조건 \|/);
   for (const s of ['무슨 일이 가능한가:', '언제 강한가:', '왜 이쪽이 우세한가:', '현실화 조건:', '## 판정하지 못한 것', '## 근거 요약']) assert.ok(note.includes(s), s);
   const m = MODULES.event;
-  for (const s of ['리딩 신뢰도', '근소 우세', '현실화 조건 미충족', '"판정 불가"로 끝내지 않습니다', '최우선 시나리오',
-    '같은 출생 시각에서 나온 비슷한 신호를 독립된 증거처럼 더하지 않습니다', '단언 등급이 S·A면 높음까지', '진로·이직 의사결정 해석 규칙이 함께 붙으면 그 규칙이 앞섭니다']) {
+  for (const s of ['근소 우세', '현실화 조건 미충족', '"판정 불가"는 사건 종류에만 씁니다', '"알 수 없어요"로 답 전체를 닫지 않습니다', '최우선 시나리오',
+    '같은 출생 시각에서 나온 비슷한 신호를 독립된 증거처럼 더하지 않습니다', '판정 지표(신호 강도·후보 구분도·시기 정밀도·체계 일치)는 코드가 정했습니다',
+    '진로·이직 의사결정 해석 규칙이 함께 붙으면 그 규칙이 앞섭니다']) {
     assert.ok(m.includes(s), `빠진 규칙: ${s}`);
   }
+  // 1위를 반드시 고르게 하던 말과 모델이 매기던 내부 점수는 없다
+  assert.doesNotMatch(m, /반드시 고릅니다|강함 3 \/ 보통 2 \/ 약함 1/);
   assert.ok(note.includes('## 진로·이직 의사결정 해석 규칙'), '직업 사건이면 진로 규칙도 붙는다');
 });
 
 test('시기·층 근거 번호표에 분야 단언 등급이 실린다(리딩 신뢰도 상한)', () => {
   const f = focusFor('2027년에 이직하게 될까?', { fortune, forecast, form: FORM });
-  assert.match(f, /\[TM\d+\] 종합 · \[직업\] 단언 등급: [SABC]/);
+  assert.match(slimFocus(f, 'short'), /\[TM\d+\] 종합 · \[직업\] 단언 등급: [SABC]/);
+  // 일반 답은 값이 원자료 단언 등급 구획에 있어 번호와 이름만 남는다
+  const normal = slimFocus(f, 'normal');
+  assert.match(normal, /^\[TM\d+\] 종합 · \[직업\] 단언 등급( ※[^\n]*)?$/m);
+  assert.match(normal, /\[직업\] Tier [SABC] /);
 });
 
 test('어느 결과에도 맞는 문장은 빼고, 조건부 판단은 남긴다', () => {
@@ -345,8 +385,8 @@ test('어느 결과에도 맞는 문장은 빼고, 조건부 판단은 남긴다
   assert.equal(issueSummary(r.issues).filler, 5);
 });
 
-test('사건 판정 답은 입력 완성도·리딩 신뢰도·판정표가 빠지면 기록한다', () => {
-  const good = check('입력 완성도: 일부 부족 — 빠진 것: 출생 시각\n## 한 줄 결론\n2027년에 직업에서 가장 우세한 사건은 현 직장 유지예요.\n\n| 분야 | 최우선 시나리오 | 리딩 신뢰도 |\n|---|---|---|\n| 직업 | 현 직장 유지 | 보통 |\n\n[이어서 물어보기]\n- 다음 해는?',
+test('사건 판정 답은 입력 완성도·판정 지표(후보 구분도)·판정표가 빠지면 기록한다', () => {
+  const good = check('입력 완성도: 일부 부족 — 빠진 것: 출생 시각\n## 한 줄 결론\n2027년에 직업 쪽 변화 신호는 강하지만 어떤 일인지는 가를 근거가 없어요.\n\n| 분야 | 신호 강도 | 후보 구분도 | 최우선 시나리오 |\n|---|---|---|---|\n| 직업 | 강함 | 없음 | 판정 불가 |\n\n[이어서 물어보기]\n- 다음 해는?',
     { shape: 'event', detail: 'long', final: true });
   const s = issueSummary(good.issues);
   for (const k of ['noCompleteness', 'noConfidence', 'noTable', 'noLead', 'preamble']) assert.ok(!s[k], `${k}: ${JSON.stringify(s)}`);

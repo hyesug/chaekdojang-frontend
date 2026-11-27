@@ -23,7 +23,7 @@ export const meta = {
   needsPlace: false,
 };
 
-const STARS = [
+export const STARS = [
   null,
   { name: '일백수성', hanja: '一白水星', element: 4,
     text: '흐르는 물입니다. 상황에 맞춰 모양을 바꾸며 어디로든 스며듭니다. 겉으로 드러내지 않고 안에서 오래 견디는 힘이 있어, 당장의 승부보다 긴 싸움에서 이깁니다. 속을 잘 보이지 않아 오해를 사기도 합니다.',

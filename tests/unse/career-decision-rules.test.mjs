@@ -48,7 +48,7 @@ const RULES = [
 test('AI 지침에 진로·이직 의사결정 해석 규칙 여덟 개가 문구 그대로 있고, 다른 규칙보다 앞선다고 적는다', () => {
   assert.match(PROMPT, /## 진로·이직 의사결정 해석 규칙/);
   for (const rule of RULES) assert.ok(PROMPT.includes(rule), `빠진 규칙: ${rule.slice(0, 30)}`);
-  assert.match(PROMPT, /아래 여덟 가지가 이 지침의 다른 어떤 규칙\(둘 중 하나 고르기, 주 시나리오 하나, 단정 등급\)보다 앞섭니다/);
+  assert.match(PROMPT, /아래 여덟 가지가 답의 모양과 다른 모듈의 규칙\(둘 중 하나 고르기, 주 시나리오 하나, 단정 등급\)보다 앞섭니다/);
 });
 
 test('AI 지침이 이직·잔류를 한쪽으로 고르게 하거나, 기회 신호를 잔류로 바로 읽는 예시를 싣지 않는다', () => {
@@ -56,9 +56,10 @@ test('AI 지침이 이직·잔류를 한쪽으로 고르게 하거나, 기회 �
   assert.doesNotMatch(PROMPT, /이직보다 지금 자리에서 직급이 오르는 쪽이 먼저/);
   // "둘 중 하나를 물으면 하나를 고르세요"는 남기되 진로 선택은 예외로 뺀다
   const pick = PROMPT.slice(PROMPT.indexOf('## 둘 중 하나를 물으면 하나를 고르세요'));
-  const head = pick.slice(0, pick.indexOf('**첫 문장에서'));
+  const head = pick.slice(0, pick.indexOf('첫 문장에서 그쪽을 고르세요'));
+  assert.ok(head.length > 0 && head.length < 200, '고르라는 지시 앞부분만 본다');
   assert.doesNotMatch(head, /이직할까 남을까/);
-  assert.match(pick, /이직·잔류·퇴사처럼 진로를 고르는 질문은 예외/);
+  assert.match(pick, /예외 — 되돌리기 어려운 선택은 고르지 않습니다\.\*\* 이직·잔류·퇴사처럼 진로를 고르는 질문은 진로·이직 의사결정 해석 규칙대로/);
   // 규칙 7의 네 기준과 규칙 2의 세 갈래를 적용법으로도 적는다
   assert.match(PROMPT, /네 기준\(연봉·조직 안정성·업무 적합성·성장 가능성\)/);
   assert.match(PROMPT, /내부 이동 \/ 다른 곳으로 옮기는 외부 이직 \/ 같은 자리에서 맡는 일이 바뀌는 업무 변화/);

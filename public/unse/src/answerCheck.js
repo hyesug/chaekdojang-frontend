@@ -60,7 +60,8 @@ const DISCLAIMER = /확정된 미래|운세로 본 흐름|결과 보장|보장(�
 const MONTH = /(?<![\d.])\d{1,2}\s*월(?!\s*\d{1,2}\s*일)/;
 
 /** 답 길이(이어서 물어보기 앞까지) 기대 범위 — conversation.ts 의 세 단계와 같은 눈금 */
-const LENGTH = { short: [40, 700], normal: [400, 1900], long: [800, 3600] };
+// 신년운세 분량은 요청 항목 수에 따라 정해진다(prompt.ts yearlyLength: 항목 1개 1,200자 ~ 8개 5,000자 + 표) — 그 폭을 다 담는다
+const LENGTH = { short: [40, 700], normal: [400, 1900], long: [800, 3600], yearly: [1500, 9000] };
 
 /** 줄 하나를 문장으로. 소수점(1.2°)에서 자르지 않게 마침표 뒤에 빈칸·끝이 올 때만 자른다 */
 function sentences(s) {
@@ -89,6 +90,7 @@ export function checkAnswer(text, o = {}) {
   // 모델이 이름표 꼴을 흉내 내면 확인되지 않은 근거가 확인된 것처럼 보인다 — 평문으로 푼다
   t = t.replace(CHIP, (_, label) => { note('forgedChip', true); return label; });
   t = t.replace(ID, (all, id) => { if (valid.has(id)) return all; note('unknownEvidence', true); return ''; });
+  t = keepIdsInEvidence(t, note);
   t = t.replace(ABSOLUTE, () => { note('absolute', true); return ''; });
 
   const at = t.lastIndexOf(FOLLOW);
@@ -122,6 +124,25 @@ export function checkAnswer(text, o = {}) {
   return { text: clean + (tail ? `${clean.endsWith('\n') ? '' : '\n\n'}${tail}` : ''), issues };
 }
 
+/**
+ * 근거 번호는 마지막 근거 칸(계산 근거표·근거 요약)과 "근거:" 줄에서만 쓴다(v2 절대 규칙 3). 본문에 붙은 번호는 뗀다.
+ * 줄마다 앞 내용만 보고 정하므로 흘러오는 중에도 같은 결과다 — 보여 준 칩을 나중에 거두지 않는다.
+ */
+const EVIDENCE_TITLE = /^(계산 근거표|근거표|근거 요약)/;
+const EV_LABEL = /^\s*(?:[-*•]\s*)?(\*\*)?(명반 )?근거(\*\*)?\s*[:：]/;
+function keepIdsInEvidence(t, note) {
+  let inEv = false;
+  return t.split('\n').map((line) => {
+    const h = line.match(/^\s*(#{1,6})\s+(.*)$/);
+    if (h) {
+      if (EVIDENCE_TITLE.test(h[2].replace(/\*\*/g, ''))) inEv = true;
+      else if (h[1].length <= 2) inEv = false;
+    }
+    if ((inEv && !h) || EV_LABEL.test(line)) return line;
+    return line.replace(/\s?\[([A-Z]{2}\d{1,3})\]/g, () => { note('idInBody', true); return ''; });
+  }).join('\n');
+}
+
 /** 문장을 빼야 하면 그 이유 */
 function dropReason(s, known) {
   for (const m of s.matchAll(/(?<![\d.])(\d{1,3}(?:\.\d+)?)\s?(%|퍼센트|프로)/g)) {
@@ -151,7 +172,8 @@ function audit(body, tail, o, note) {
   if ((o.detail ?? 'normal') !== 'short' && o.shape !== 'fact' && first && !LEAD.test(first.trim())) note('noLead', false);
   if (event && o.final) {
     if (!COMPLETENESS.test(lines[0] ?? '')) note('noCompleteness', false);
-    if (!/리딩 신뢰도/.test(body)) note('noConfidence', false);
+    // 판정 지표(신호 강도·후보 구분도)를 따로 적었는가 — 예전 '리딩 신뢰도' 한 칸으로는 무엇을 믿을지 알 수 없었다
+    if (!/구분도|판별력/.test(body)) note('noConfidence', false);
     if (!/^\s*\|.*\|\s*$/m.test(body)) note('noTable', false);
     if (/(\d{1,3})\s?%\s*(확률|가능성)|확률(은|이)?\s*\d/.test(body)) note('percentConfidence', false);
   }
@@ -162,10 +184,97 @@ function audit(body, tail, o, note) {
   if (paras.some((p) => p.replace(/\s+/g, '').length > 400)) note('longParagraph', false);
   if (!o.final) return;
   if (!tail) note('noFollowUps', false);
-  const [lo, hi] = LENGTH[o.detail ?? 'normal'] ?? LENGTH.normal;
+  // 신년운세는 표·근거표까지 길다 — 따로 눈금을 둔다
+  const [lo, hi] = LENGTH[o.shape === 'yearly' ? 'yearly' : o.detail ?? 'normal'] ?? LENGTH.normal;
   const len = body.replace(/\s+/g, '').length;
   if (len < lo || len > hi) note('length', false);
 }
+
+// ─────────────────────────────────────────────────────────────
+// 다시 쓰게 하는 검사 — 신년운세 프롬프트 v2 'C. 출력 후처리 검증'
+// ─────────────────────────────────────────────────────────────
+// 위 checkAnswer 는 고칠 수 있는 것을 고치고 나머지는 기록만 한다. 여기 걸리면 서버(route.ts)가
+// 걸린 항목을 짚어 **한 번만** 다시 쓰게 하고, 그래도 걸리면 그대로 내보내고 로그에 남긴다.
+
+/**
+ * 블라인드 위반 — 지난 대화를 가리키는 말. v2 의 꼴(앞서·이전에·말씀하신·정하신·보신 대로)을 쓰되,
+ * "남보다 앞서", "이사 이전에"처럼 대화를 가리키지 않는 말은 걸지 않도록 뒤에 오는 말까지 본다.
+ */
+export const BLIND_REF = /앞서\s?(말|본|보신|보았|살펴|설명|언급|정리|드린|다룬|짚은|나온|이야기)|이전에\s?(말|본|보신|살펴|설명|언급|정리|드린|다룬|짚은|물어|질문|나온|이야기)|이전\s?(답|대화|질문|상담)|말씀하신|정하신|보신 대로/;
+/** 근거 태그 노출 — 말줄임표로 잘린 근거 괄호, 본문의 별@지지 꼴 */
+const TAG_TRUNC = /\([^)\n]*·[^)\n]*…\)/;
+const TAG_AT = /@[子丑寅卯辰巳午未申酉戌亥]/;
+/** 기술 표기를 쓸 수 있는 마지막 근거 칸의 제목 */
+const EVIDENCE_HEAD = /^\s*#{1,6}\s*(계산 근거표|근거표|근거 요약)/m;
+/** 사건·시기·행동이 없는 문장(v2 금지 표현) */
+const BANNED = [/좋은 흐름(이에요|입니다|이 이어져요)/g, /따뜻한 쪽으로 움직(여요|입니다)/g, /기운이 강(해요|합니다)/g,
+  /변화가 있을 수 있(어요|습니다)/g, /마음의 여유를 챙기(세요|십시오)/g];
+const VAGUE_CAUTION = /주의가 필요(해요|합니다)/;
+const WHEN = /(?<![\d.])\d{1,2}\s?\/\s?\d{1,2}(?!\d)|(?<![\d.])\d{1,2}\s?월|상반기|하반기|분기|(?:19|20)\d{2}/;
+/** 질병명 사전 — 부정·한계 문장("판정하지 않아요")은 걸지 않는다 */
+const DISEASE = /(위|간|폐|대장|유방|자궁|췌장|전립선|피부|혈액)암|암\s?(진단|발병|판정)|당뇨|고혈압|저혈압|뇌졸중|뇌출혈|뇌경색|심근경색|협심증|부정맥|디스크|관절염|류머티즘|골다공증|갑상선|위염|위궤양|장염|간염|간경화|지방간|폐렴|천식|결핵|우울증|공황장애|불면증|치매|파킨슨|백혈병|종양|대상포진|아토피|불임|난임|유산|임신|사망/;
+
+/**
+ * @param {string} text 모델이 쓴 답(다 받은 것)
+ * @param {object} o
+ * @param {string[]} [o.requestItems] 제목을 달아야 할 요청 항목(신년운세)
+ * @param {boolean} [o.yearly] 신년운세인가(지금은 요청 항목 검사만 신년운세에 걸린다)
+ * @returns {{ok: boolean, failures: {rule: string, detail: string}[]}}
+ */
+export function auditReading(text, o = {}) {
+  const all = String(text ?? '');
+  const at = all.lastIndexOf(FOLLOW);
+  const answer = at >= 0 ? all.slice(0, at) : all;
+  const ev = answer.search(EVIDENCE_HEAD);
+  const body = ev >= 0 ? answer.slice(0, ev) : answer;
+  const failures = [];
+  const fail = (rule, detail) => failures.push({ rule, detail });
+
+  const blind = answer.match(BLIND_REF);
+  if (blind) fail('blind', `지난 대화를 가리키는 말 "${blind[0]}"`);
+
+  const trunc = answer.match(TAG_TRUNC);
+  if (trunc) fail('tagLeak', `말줄임표로 잘린 근거 "${trunc[0].slice(0, 40)}"`);
+  else if (TAG_AT.test(body)) fail('tagLeak', '본문에 별@지지 꼴 근거 원문');
+
+  for (const item of o.requestItems ?? []) {
+    if (!hasHeading(answer, item)) fail('coverage', `요청 항목 "${item}"의 제목이 없음`);
+  }
+  // 날짜·월 개수는 세지 않는다 — v2 의 "15개 이상"은 근거 없는 날짜를 채워 넣게 했다(2026-11-27 검토).
+  // 날짜가 계산값에 있는지는 checkAnswer 가 문맥과 대조한다
+
+  let banned = BANNED.reduce((t, re) => t + (answer.match(re)?.length ?? 0), 0);
+  for (const s of sentences(answer.replace(/\n/g, ' '))) if (VAGUE_CAUTION.test(s) && !WHEN.test(s)) banned++;
+  if (banned >= 2) fail('banned', `금지 표현 ${banned}회`);
+
+  for (const s of sentences(answer.replace(/\n/g, ' '))) {
+    const m = s.match(DISEASE);
+    if (m && !NEGATED.test(s)) { fail('health', `질병·건강 예측 낱말 "${m[0]}"`); break; }
+  }
+  return { ok: failures.length === 0, failures };
+}
+
+/** 요청 항목의 제목이 있는가 — "직업·커리어"는 "직업"이나 "커리어" 제목으로도 본다 */
+function hasHeading(answer, item) {
+  const heads = [...answer.matchAll(/^\s*#{1,6}\s+(.+)$/gm)].map((m) => m[1].replace(/\*\*/g, ''));
+  const keys = [item, ...item.split(/[·/]/).map((s) => s.trim()).filter((s) => s.length >= 2)];
+  return heads.some((h) => keys.some((k) => h.includes(k)));
+}
+
+/** 다시 쓰게 할 때 모델에게 붙이는 말 — 걸린 항목만 짚는다 */
+export function retryNote(failures) {
+  return [
+    '방금 쓴 답이 출력 검사에 걸렸습니다. 아래를 고쳐 **처음부터 끝까지 다시** 쓰세요. 나머지 지시는 그대로입니다.',
+    ...failures.map((f) => `- ${RULE_NAME[f.rule] ?? f.rule}: ${f.detail}`),
+  ].join('\n');
+}
+const RULE_NAME = {
+  blind: '블라인드 위반(지난 대화·입력에 없는 정보 참조 금지)',
+  tagLeak: '근거 태그 노출(본문은 쉬운 말로, 기술 표기는 마지막 근거표에서만, 자르지 말 것)',
+  coverage: '요청 항목 누락(항목마다 제목을 달 것, 근거가 약하면 "근거 부족: 이유")',
+  banned: '금지 표현(사건·시기·행동이 없는 문장)',
+  health: '건강 예측(질병명·증상·임신·사망 대신 과로 주의·생활리듬·검진 시기만)',
+};
 
 /** 기록용 — 종류별 개수 */
 export function issueSummary(issues) {

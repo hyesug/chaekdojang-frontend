@@ -392,6 +392,35 @@ function yearNote(days) {
  * @param {object} r        readFortune 결과
  * @param {string[]} domains `routeQuestion(...).domains`
  */
+/**
+ * 분야마다 똑같이 붙는 설명 — 여러 분야를 이어 붙일 때 처음 한 번만 싣는다.
+ * 체계 판독(semantic/structure)은 리포트 화면에도 쓰여 문장 자체는 두고, 분야 구획을 잇는 여기서만 뺀다.
+ * 분야마다 값이 다른 문장(주인의 자리·상태·판정, 괘에서 그 분야를 보는 효)은 건드리지 않는다.
+ * 배우자·직업·재물을 함께 물으면 육임 삼전 설명·주역 괘 풀이·고전 섹트 안내가 세 번씩 실렸다.
+ */
+const SAY_ONCE = [
+  /삼전은 일이 시작해서\(초전\) 거쳐 가고\(중전\) 끝나는\(말전\) 자리입니다\. /,
+  / 다만 육임의 삼전은 본래 \*\*묻는 순간\*\*으로 세웁니다\. 여기서는 태어난 시각으로 세웠으므로 타고난 판에 가깝고, 물을 때마다 새로 세우는 전통 용법과는 다릅니다\./,
+  /고전은 \d+하우스를 \*\*그 자리의 주인이 어디에서 어떤 상태로 있는가\*\*로 읽습니다\. /,
+  / \(차트는 [^()\n]+, 이 차트를 받쳐 주는 길성은 [^()\n]+, 조심할 흉성은 [^()\n]+입니다\.\)/,
+  / \*\*빈 하우스는 약한 하우스가 아닙니다\*\* — 행성 열 개를 열두 자리에 나누면 어느 차트에서든 절반은 비고, 비었다는 것은 거주 행성으로는 읽을 수 없다는 뜻일 뿐입니다\./,
+];
+/** 주역 줄의 앞머리(본괘 풀이)는 분야마다 같다 — "이 괘에서 ○○을 보는 자리는"부터가 분야마다 다르다 */
+const JUYEOK_HEAD = /^(- \*\*주역\*\* \([^\n]*?\): )(.+?) (?=이 괘에서 )/gm;
+
+export function sayOnce(text) {
+  let out = String(text ?? '');
+  for (const re of SAY_ONCE) {
+    let seen = false;
+    out = out.replace(new RegExp(re.source, 'g'), (m) => (seen ? '' : ((seen = true), m)));
+  }
+  const heads = new Set();
+  return out.replace(JUYEOK_HEAD, (all, lead, head) => {
+    if (!heads.has(head)) { heads.add(head); return all; }
+    return lead;
+  });
+}
+
 export function domainSections(r, domains = []) {
   const { chart, input } = r;
   const want = new Set(domains);
@@ -411,7 +440,7 @@ export function domainSections(r, domains = []) {
     if (others.length) add(formatOthers(input, chart, r, others));
   } catch { /* 한 분야가 터져도 나머지는 간다 */ }
 
-  return out.join('\n').trim();
+  return sayOnce(out.join('\n').trim());
 }
 
 /** 열두 절기월 — 달을 물었을 때만 만든다 (달 단위는 검증에서 진 값이다) */

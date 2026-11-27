@@ -26,7 +26,8 @@ import * as W from './wealth.js';
 import * as BD from './body.js';
 import * as IN from './interpret.js';
 import * as BR from './baserate.js';
-import { profileFor, formatProfile, tierOf, describeTier } from './profile.js';
+import { profileFor, profileKindOf, formatProfile, tierOf, describeTier } from './profile.js';
+import { verdictOf, formatVerdicts, windowEnded, bestLiveWindow } from './verdict.js';
 
 /** 신뢰도 표기 — 답변에서 이 등급을 그대로 쓰게 한다 */
 export const CONFIDENCE_LEGEND =
@@ -70,11 +71,11 @@ function choiceLines(j, plan) {
   const STAY = { 직업: '현 직장 유지' };
   const out = ['### ⚠ 이 질문은 **두 길 중 하나를 고르는** 질문이다 — 아래 사건 후보 순위는 판정 근거가 아니다'];
   out.push("- 사건 후보는 '무언가 일어나는 쪽'을 줄 세운 것이다. 이사·주거·결혼·자녀·학업에는 '그대로 두는 쪽' 후보가 아예 없고, " +
-    "직업도 '전환' 신호가 이동 쪽 여럿에 더해지고 '현 직장 유지'에서만 빠진다(실측: 유지가 이기는 달 0~6%). 그래서 1위는 늘 '하는 쪽'으로 기운다.");
+    "직업 후보는 이제 명반 평균 대비로 매기지만(사건 추론의 결 정규화), 1위는 여전히 '그 쪽 결이 보통보다 짙다'는 뜻이지 그렇게 하는 게 낫다는 판정이 아니다.");
   for (const c of j.candidateEvents ?? []) {
     const top = c.scenarios?.main?.name;
     if (STAY[c.domain] && top === STAY[c.domain]) {
-      out.push(`- [${c.domain}] 이번 계산은 '${top}'가 1위다. 구조상 불리한데도 이긴 것이라 그대로 두는 쪽에 무게를 둘 수 있다.`);
+      out.push(`- [${c.domain}] 이번 계산은 '${top}'가 1위다(명반 평균 대비). 그대로 두는 쪽 결이 보통보다 짙다는 뜻이다.`);
     } else if (top) {
       out.push(`- [${c.domain}] 1위 '${top}'는 "그 일이 일어나기 쉬운 결"일 뿐, 하는 게 낫다는 판정이 아니다.`);
     }
@@ -122,6 +123,9 @@ const p2 = (n) => String(n).padStart(2, '0');
 export function buildHiRes(r, f = null, plan) {
   const { input, chart } = r;
   const domains = plan.domains ?? ['직업'];
+  // 지금 — 한국 시각을 그대로 담는다(verdict.js msOf 와 같은 꼴). 계산 기간이 올해 초부터라 앞쪽 구간은 이미 지나 있다 —
+  // 이미 끝난 구간은 단언 등급·사건 선후·가장 센 구간·번호표에서 빼고, 구간 목록에는 '이미 지남'으로 표시한다(2026-11-27 검토)
+  const nowKst = input.nowJD != null ? (input.nowJD - 2440587.5) * 86400000 + 9 * 3600000 : null;
 
   const grid = buildGrid(input, chart, {
     fromYear: plan.fromYear, years: plan.years,
@@ -142,7 +146,7 @@ export function buildHiRes(r, f = null, plan) {
     )
   );
 
-  const chain = chainOf(inferences);
+  const chain = chainOf(inferences.map((i) => ({ ...i, windows: i.windows.filter((w) => !windowEnded(w, i.rows, nowKst)) })));
   const location = plan.needsPlace ? buildLocation(r, plan) : null;
   const natal = safe(() => WS.natalPack(input));
 
@@ -177,7 +181,9 @@ export function buildHiRes(r, f = null, plan) {
   // 층(원국·대한·유년·유월)을 한 번만 세워 여러 프로파일이 나눠 쓴다
   const stack = safe(() => input.timeKnown
     ? ZW.stackAt(input, grid.fromYear, null) : null);
+  const kinds = new Set();
   const profiles = domains
+    .filter((d) => { const k = profileKindOf(d); if (!k || kinds.has(k)) return false; kinds.add(k); return true; })
     .map((d) => safe(() => profileFor(input, d, stack)))
     .filter(Boolean);
 
@@ -204,8 +210,8 @@ export function buildHiRes(r, f = null, plan) {
   // 그래서 가장 강한 구간 **그 해**를 함께 짚는 기법만 센다.
   const tiers = inferences.map((inf) => {
     // 시간 순서로 첫 구간을 집으면 앞쪽 달이 구조적으로 유리해진다.
-    // 점수가 가장 높은 달이 든 구간을 쓴다.
-    const top = inf.bestWindow ?? null;
+    // 점수가 가장 높은 달이 든 구간을 쓴다 — 단 이미 끝난 구간은 빼고(지난 봉우리로 지금의 세기를 매기지 않는다)
+    const top = nowKst != null ? bestLiveWindow(inf, nowKst) : (inf.bestWindow ?? null);
     if (!top) {
       return { domain: inf.domain, ...tierOf([], []), techs: [], window: null };
     }
@@ -243,6 +249,9 @@ export function buildHiRes(r, f = null, plan) {
     return { domain: inf.domain, ...t, techs, window: top.label };
   });
 
+  // 판정 지표 — 신호 강도·후보 구분도·시기 정밀도·체계 일치를 분야마다 코드가 정한다(verdict.js)
+  const verdicts = inferences.map((inf) => verdictOf(inf, tiers.find((t) => t.domain === inf.domain), undefined, undefined, plan.asked ?? null, nowKst));
+
   const json = {
     questionType: plan.primary ?? 'general',
     matchedQuestion: plan.matched,
@@ -260,6 +269,7 @@ export function buildHiRes(r, f = null, plan) {
       })),
     },
     tiers,
+    verdicts,
     profiles,
     yearTiming: { solarArc, profections },
     classical: classical && !classical.unavailable ? {
@@ -294,10 +304,11 @@ export function buildHiRes(r, f = null, plan) {
       palaces: safe(() => ZE.domainPalaces(input, d, stack.layers)) ?? [],
     })).filter((x) => x.palaces.length) : [],
     askedEvent: plan.event ?? null,
+    // past — 이미 끝난 구간(계산 기간이 올해 초부터라 앞쪽 구간은 지나 있다). 목록에는 남기되 표시하고, 번호표·가장 센 구간에서는 뺀다
     timingWindows: inferences.flatMap((i) =>
       i.windows.map((w) => ({ domain: i.domain, label: w.label, band: w.band,
         peak: w.peak.label, systems: w.systems, phases: w.phases,
-        rankedBy: i.rankedBy }))),
+        rankedBy: i.rankedBy, past: windowEnded(w, i.rows, nowKst) }))),
     // 사건마다 따로 세운 달. 구간만 보면 정반대 사건이 섞인다
     perEvent: inferences.map((i) => ({ domain: i.domain, focusEvent: i.focusEvent,
       rankedBy: i.rankedBy, events: i.perEvent })),
@@ -588,6 +599,9 @@ export function formatHiRes(j, plan) {
   // 달 단위 값(월운·유월·달별 트랜싯·진행·고차라)은 **달을 물었을 때만** 싣는다.
   // 달 단위 시기는 검증에서 기준선을 못 넘어 답에 꺼내지 않는데, 질문마다 1.3만 자가 따라가 비용만 들었다.
   const monthly = !!plan?.wantsMonths;
+  // 신년운세 — 그해의 세운·월운·유년 사화·다샤·솔라리턴·프로펙션·솔라 아크는 앞의 '신년 시기 계산'(yearly.js)이
+  // 번호와 함께 싣는다. 같은 값을 여기서 또 적으면 질문마다 정가로 두 번 나간다 — 겹치는 줄은 뺀다
+  const yearly = !!plan?.yearly;
   out.push('## 고해상도 계산 (기간 ' + j.period + ')');
   // **질문 범위 잠금은 맨 앞에 온다.** 뒤에 적으면 이미 다 읽고 난 다음이라
   // 늦는다. 분야 라우팅보다 앞선다는 것도 여기서 못박는다
@@ -600,13 +614,18 @@ export function formatHiRes(j, plan) {
       + ' 다른 체계로 메우지 않는다. 사용자가 "종합해서"라고 할 때만 나머지를 켠다.');
   }
   out.push(`신뢰도 표기 — ${CONFIDENCE_LEGEND}`);
-  if (!monthly) out.push('달 단위 값(월운·유월·달별 트랜싯·고차라)은 이번 질문이 달을 묻지 않아 싣지 않았다. 시기는 해 단위로 답할 것.');
+  if (yearly) out.push('그해의 달 단위 값(월운·정확한 각 날짜·역행·식·다샤 전환)은 앞의 「신년 시기 계산」에 날짜로 있다. 이 구획에는 그와 겹치지 않는 값만 싣는다.');
+  else if (!monthly) out.push('달 단위 값(월운·유월·달별 트랜싯·고차라)은 이번 질문이 달을 묻지 않아 싣지 않았다. 시기는 해 단위로 답할 것.');
   if (j.matchedQuestion === false) {
     out.push('※ 질문이 특정 분야(직업·재물·연애…)를 묻지 않는다. 분야별 사건 후보는 싣지 않았으니, 질문 자체에 맞는 명반 배치·그날/그달 운으로 답할 것. 이런 내부 사정은 사용자에게 설명하지 말 것.');
   }
   out.push('');
+  // 판정 지표는 맨 앞에 — 사건 후보 순위를 읽기 전에 "가를 수 있는가"부터 정해 둔다(단순 답에서도 빠지지 않는 자리)
+  if (j.matchedQuestion !== false && j.verdicts?.length) { out.push(formatVerdicts(j.verdicts)); out.push(''); }
 
   // ── A. 계산 사실 ──
+  // 신년운세는 원국(명반 문맥)·대운(번호표)·세운·월운(신년 시기 계산)이 다 다른 자리에 있어 이 구획을 통째로 뺀다
+  if (!yearly) {
   out.push('### [A] 계산 사실 — 사주 다층 (원국×대운×세운×월운)');
   out.push(`원국 ${j.bazi.natal.pillars} · 일간 ${j.bazi.natal.dayStem} · 오행 ${ELEMENTS.map((e, i) => e + j.bazi.natal.elements[i]).join(' ')}`);
   if (j.bazi.decadeLuck) {
@@ -631,12 +650,15 @@ export function formatHiRes(j, plan) {
     out.push(`  ${m.label} ${bits.join(' ')}`);
   }
   out.push('');
+  }
 
   // ── 자미 ──
   out.push('### [A] 계산 사실 — 자미두수 층 (원국·대한·유년·유월)');
   if (j.ziwei.unavailable) {
     out.push(j.ziwei.unavailable);
   } else {
+    // 신년운세는 원국·대한·유년 머리줄(명궁·사화)을 번호표와 신년 시기 계산이 이미 싣는다 — 분야 궁 줄만 남긴다
+    if (!yearly) {
     out.push(`원국 명궁 ${j.ziwei.natal.myeong} ${j.ziwei.natal.stars.join('·') || '공궁'} · ${j.ziwei.natal.guk}`);
     out.push(`생년사화 ${j.ziwei.natal.sihwa.join(' ')}`);
     if (j.ziwei.decade) {
@@ -651,10 +673,15 @@ export function formatHiRes(j, plan) {
           `${x.palace}×${x.repeated.map((r2) => r2.layers).join('/')}(${x.repeated.map((r2) => r2.branchName).join(',')})`).join(' '));
       }
     }
-    // 질문 분야의 궁 — 자미두수는 한 궁만 보지 않고 삼방사정을 함께 본다
+    }
+    // 질문 분야의 궁 — 자미두수는 한 궁만 보지 않고 삼방사정을 함께 본다.
+    // 명궁·관록궁·재백궁처럼 여러 분야에 드는 궁은 층별 줄이 분야마다 똑같다 — 처음 한 번만 펴고 뒤에서는 가리킨다
+    const palaceShownIn = new Map();
     for (const g of j.ziweiPalaces ?? []) {
       out.push(`[${g.domain}] 관련 궁 — 층마다 삼방사정·길성·살성까지`);
       for (const p of g.palaces) {
+        if (palaceShownIn.has(p.palace)) { out.push(`  ${p.palace} — 위 [${palaceShownIn.get(p.palace)}]에 실은 줄과 같다`); continue; }
+        palaceShownIn.set(p.palace, g.domain);
         out.push(`  ${p.palace} (층 합계 ${p.toneSum}` +
           (p.repeated.length ? ` · 겹침 ${p.repeated.map((x) => `${x.branchName}×${x.layers}`).join(',')}` : '') + ')');
         for (const row of p.rows) out.push(`    ${ZE.formatPalace(row)}`);
@@ -668,8 +695,9 @@ export function formatHiRes(j, plan) {
       const coreLines = core ? lines([core]) : [], restLines = lines(g.palaces.filter((p) => p !== core));
       out.push(`  ▶ ${g.domain} 핵심 궁(${core?.palace ?? '—'})에 직접 떨어진 사화: ${coreLines.join(' / ') || '없음 — 삼방사정 쪽 사화로 볼 것'}`);
       if (restLines.length) out.push(`    그 밖의 ${g.domain} 관련 궁: ${restLines.join(' / ')}`);
-      out.push('    자미두수를 근거로 쓸 때는 **핵심 궁 사화부터** 쓸 것. 화록·화권·화과·화기를 함께 보고, 한 궁의 화기 하나만 들어 결론 내지 말 것.');
     }
+    // 분야마다 똑같이 붙던 안내는 한 번만
+    if (j.ziweiPalaces?.length) out.push('  자미두수를 근거로 쓸 때는 **핵심 궁 사화부터** 쓸 것. 화록·화권·화과·화기를 함께 보고, 한 궁의 화기 하나만 들어 결론 내지 말 것.');
     if (monthly) out.push('유월 (음력 달 기준. 앞의 날짜는 짝지은 절기월의 시작일이다):');
     for (const m of monthly ? cap(j.ziwei.monthly, 72) : []) {
       out.push(`  ${m.label} 음${m.lunarMonth}월 명궁 ${m.myeong}(원국 ${m.natalPalace})` +
@@ -680,6 +708,8 @@ export function formatHiRes(j, plan) {
   out.push('');
 
   // ── 서양 ──
+  // 신년운세는 솔라리턴·진행 달·정확한 각 날짜를 신년 시기 계산이 싣고, 출생 각은 명반 문맥에 있다 — 통째로 뺀다
+  if (!yearly) {
   out.push('### [A] 계산 사실 — 서양 점성술 (트랜싯·프로그레션·솔라리턴)');
   out.push(`네이탈 상승 ${j.western.natal.asc ?? '—'}° 중천 ${j.western.natal.mc ?? '—'}° · 차트 주인 ${j.western.natal.ruler} · 하우스 ${j.western.natal.houseSystem}`);
   for (const s of j.western.solarReturn) {
@@ -701,12 +731,16 @@ export function formatHiRes(j, plan) {
     out.push(`진행 달이 자리를 옮기는 때: ${j.western.progressedMoonIngress.join(' / ')}`);
   }
   out.push('');
+  }
 
   // ── 베딕 ──
   out.push('### [A] 계산 사실 — 베딕 (다샤·고차라·바르가)');
-  out.push(`나크샤트라 ${j.vedic.dasha.nakshatra}(지배 ${j.vedic.dasha.lord}) · 현재 ${j.vedic.dasha.now ?? '—'}`);
-  if (j.vedic.dasha.changes.length) {
-    out.push(`이 기간 다샤 전환: ${j.vedic.dasha.changes.join(' / ')}`);
+  // 신년운세의 다샤(지금 구간·전환일)는 신년 시기 계산이 날짜와 하우스까지 싣는다 — 바르가·카라카·분야 배치만 남긴다
+  if (!yearly) {
+    out.push(`나크샤트라 ${j.vedic.dasha.nakshatra}(지배 ${j.vedic.dasha.lord}) · 현재 ${j.vedic.dasha.now ?? '—'}`);
+    if (j.vedic.dasha.changes.length) {
+      out.push(`이 기간 다샤 전환: ${j.vedic.dasha.changes.join(' / ')}`);
+    }
   }
   for (const [code, v] of Object.entries(j.vedic.vargas)) {
     out.push(`${code} 라그나 ${v.lagna ?? '—'} · ` +
@@ -727,7 +761,8 @@ export function formatHiRes(j, plan) {
 
   // ── 연 단위 타이밍 기법 ──
   const yt = j.yearTiming ?? { solarArc: [], profections: [] };
-  if (yt.solarArc.length || yt.profections.length) {
+  // 신년운세의 솔라 아크·프로펙션은 신년 시기 계산이 홀사인·연주의 하우스까지 싣는다
+  if (!yearly && (yt.solarArc.length || yt.profections.length)) {
     out.push('### [A] 계산 사실 — 연도를 좁히는 기법 (솔라 아크 · 프로펙션)');
     if (yt.solarArc.length) {
       out.push('솔라 아크 — 한 해에 약 1도라 한 각이 한두 해로 좁혀진다. 큰 사건의 연도를 고르는 자리다.');
@@ -857,7 +892,7 @@ function afterBaseRates(j, plan) {
       '**어떤 사건인지는 가리지 않는다.** 사건별로는 그 아래 "사건마다 따로 세운 달"을 볼 것.');
   }
   for (const w of j.timingWindows) {
-    out.push(`[${w.domain}] ${w.band} 구간 ${w.label} · 정점 ${w.peak} · 기준 ${w.rankedBy} · 지지 체계 ${w.systems.join('·') || '없음'}`);
+    out.push(`[${w.domain}] ${w.band} 구간 ${w.label}${w.past ? ' (이미 지남 — 앞으로의 시기로 쓰지 말 것)' : ''} · 정점 ${w.peak} · 기준 ${w.rankedBy} · 지지 체계 ${w.systems.join('·') || '없음'}`);
     const ph = w.phases.filter((p) => p.phase).map((p) => `${p.label}${p.phase}`);
     if (ph.length) out.push(`  국면: ${ph.join(' → ')}`);
   }
@@ -902,21 +937,27 @@ function afterBaseRates(j, plan) {
     // 말 것"이라고 해 놓고 여기서 주 시나리오로 올리면 그게 답이 된다
     const flat = new Set(c.flatEvents ?? []);
     const mark = (n) => (flat.has(n) ? `${n}(시기 못 가림)` : n);
-    out.push(`[${c.domain}] 사건 후보 (앞설수록 근거가 두텁다): ` +
-      c.candidates.map((x) => mark(x.name)).join(' > '));
-    const at = c.attributes.filter((a) => a.lean);
-    if (at.length) {
-      out.push(`  속성: ${at.map((a) => `${a.key}=${a.lean}(${a.strength})`).join(' · ')}`);
+    // 판정 지표(verdict.js)의 후보 구분도가 '없음'이면 주 시나리오를 올리지 않는다.
+    // 1위가 명반 대부분에서 같은 1위인데 "주 시나리오"로 올리면 그게 그대로 답이 된다
+    const v = (j.verdicts ?? []).find((x) => x.domain === c.domain);
+    const level = v?.discrimination?.level ?? '없음';
+    // 구분도가 없으면 순위 자체를 싣지 않는다 — 1·2위가 갈리지 않는 순서를 실으면 근거처럼 읽히고, 값만 든다
+    if (level === '없음') {
+      out.push(`[${c.domain}] 사건 후보: 순위를 싣지 않는다 — 판정 지표의 후보 구분도 없음. 주 시나리오를 고르지 말 것`);
+      continue;
     }
-    const un = c.attributes.filter((a) => !a.lean);
-    if (un.length) out.push(`  좁히지 못한 속성: ${un.map((a) => a.key).join('·')} — 근거 부족이라고 적을 것`);
+    out.push(`[${c.domain}] 사건 후보 (앞설수록 근거가 두텁다): ` + c.candidates.map((x) => mark(x.name)).join(' > '));
+    // 성향 축은 명반 대부분과 다른 쪽으로 두드러진 것만 — 나머지는 누구에게나 같은 쪽이라 근거가 아니다
+    if (v?.distinct?.length) out.push(`  속성(이 사람에게서 두드러진 것만): ${v.distinct.map((a) => `${a.key}=${a.lean}(${a.strength})`).join(' · ')}`);
     if (c.scenarios.main) {
-      out.push(`  주 시나리오: ${mark(c.scenarios.main.name)} (${c.scenarios.main.weight})`);
+      const pick = v.discrimination.top;
+      out.push(`  주 시나리오${level === '약함' ? '(근소 우세 — 2위와 함께 말할 것)' : ''}: ${pick && pick !== c.scenarios.main.name ? `${pick}(엔진 이름 ${mark(c.scenarios.main.name)})` : mark(c.scenarios.main.name)}`);
       if (flat.has(c.scenarios.main.name)) {
         out.push('    ↳ 이 후보는 어느 달에나 비슷하게 나온다. **무슨 일인지로는 써도 언제인지로는 쓰지 말 것.**');
       }
+      const alt = v.discrimination.second ?? c.scenarios.alternative?.name;
+      if (alt) out.push(`  대안: ${mark(alt)}`);
     }
-    if (c.scenarios.alternative) out.push(`  대안: ${mark(c.scenarios.alternative.name)}`);
     // 점수가 음수라는 건 반대쪽 신호가 더 많다는 뜻일 뿐이다. "막는 신호"로 적었더니
     // 답이 "창업은 막혀 있다"로 단정했다(2026-10-19 사용자 지적)
     if (c.scenarios.contrary) out.push(`  근거가 가장 얇은 쪽: ${c.scenarios.contrary.name} — 반대쪽 신호가 더 많을 뿐, "막혀 있다·불가능하다"로 단정하지 말 것`);
@@ -1048,7 +1089,7 @@ function afterBaseRates(j, plan) {
   out.push('- 구간 등급(최강·강함·보조·약함)은 이 사람의 이 기간 안에서의 상대 순위다. 확률·퍼센트로 옮기지 말 것.');
   out.push('- 프로파일의 각 항목은 근거를 달고 나왔다. 그 근거 밖의 차원(이름·얼굴·회사명·정확한 나이)은 만들지 말 것.');
   out.push('- 숫자는 범위로만 쓰고, 명반에서 직접 나온 값이 아니라는 것을 한 번 밝힐 것.');
-  out.push('- 가능성을 셋 이상 늘어놓지 말 것. 주 시나리오 하나와 대안 하나로 끝낼 것.');
+  out.push('- 가능성을 셋 이상 늘어놓지 말 것. 판정 지표의 후보 구분도가 있을 때만 주 시나리오 하나와 대안 하나로 끝내고, 없으면 사건 종류를 고르지 않는다.');
   void plan;
   return out;
 }

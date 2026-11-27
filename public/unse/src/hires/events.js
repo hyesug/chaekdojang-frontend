@@ -30,6 +30,7 @@
  */
 
 import { j } from '../core/josa.js';
+import { EVENT_BASELINE } from './data/eventBaseline.js';
 
 /** 다룰 수 있는 분야. 여기 없는 질문은 '직업'으로 떨어뜨리지 않고 따로 표시한다 */
 export const DOMAINS = ['직업', '재물', '관계', '결혼', '주거', '이사', '건강', '학업', '자녀'];
@@ -298,10 +299,14 @@ function readWestern(m, domain) {
     // 시간주에 걸린 각은 결도 더 세게 센다
     if (onLord) bump(tend, PLANET_TENDENCY[h.planet], 0.5);
     bump(tend, PLANET_TENDENCY[h.planet], relevant ? 1 : 0.4);
-    if (h.house === 4) tend.정착 = (tend.정착 ?? 0) + 1;
-    if (h.house === 9 || h.house === 3) tend.장거리 = (tend.장거리 ?? 0) + 1;
-    if (h.house === 2) tend.보상 = (tend.보상 ?? 0) + 1;
-    if (h.house === 6) tend.환경 = (tend.환경 ?? 0) + 1;
+    // 걸린 하우스는 axisHouses 로 본다(semantic/timing/adapters.js 와 같다). western.js 가 같은 각을 하나로 합치며
+    // 하우스를 axisHouses 로 옮기는데 h.house 만 보면, 4하우스 시작점(=천저, 중천의 맞은편)에 걸린 각은 늘 중천 각에
+    // 합쳐져 빠졌다 — 무작위 명반 300개에서 '정착'이 평균 0~0.4로 사실상 나오지 않아 이사·동거·임신 후보의 정착 몫이 죽어 있었다
+    const hs = h.axisHouses?.length ? h.axisHouses : (h.house != null ? [h.house] : []);
+    if (hs.includes(4)) tend.정착 = (tend.정착 ?? 0) + 1;
+    if (hs.includes(9) || hs.includes(3)) tend.장거리 = (tend.장거리 ?? 0) + 1;
+    if (hs.includes(2)) tend.보상 = (tend.보상 ?? 0) + 1;
+    if (hs.includes(6)) tend.환경 = (tend.환경 ?? 0) + 1;
   }
 
   // 트랜싯 행성이 그 분야의 하우스를 지나는 것만으로도 그 자리가 켜진다
@@ -679,6 +684,63 @@ const AXIS_KEYS = {
   경로: [['보상'], ['전환']],
 };
 
+/**
+ * 결 낱말 정규화 — 사람 단위 결(강한 구간의 합)을 명반 평균·표준편차 대비(z)로 바꾼다 (2026-11-27).
+ *
+ * 낱말마다 명반들 사이의 기본량이 열 배 넘게 다르다(무작위 명반 300개, 직업: 전환 86 · 제도화 66 · 보상 59 · 확정 20 · 독립 7).
+ * 날 값을 그대로 후보 공식에 넣으면 흔한 낱말로 만든 후보가 사람과 상관없이 이긴다 — 결혼 1위 '결혼 논의' 94%,
+ * 재물 1위 '수입 증가' 89%, 직업은 '현 직장 유지'(전환을 뺀다)가 1위인 명반이 0이었다. 성향 축도 '더 제도화된 곳' 100%였다.
+ * 정규화하면 공식(계수)은 그대로 두고 단위만 "이 사람이 보통보다 얼마나 더한가"로 바뀐다 — 다른 명반 300개에서
+ * 1위 집중이 23~46%(후보가 고르게면 17~33%), 축 쏠림이 39~43%로 내려왔다(scripts/build-event-baseline.mjs).
+ * 달 단위 후보 점수(scoreMonth → candidateScore)는 한 사람 안에서 달끼리 견주는 값이라 날 값 그대로 둔다.
+ * 기준(낱말 평균·표준편차)이 없으면 정규화하지 않는다(예전 방식).
+ */
+export const NORMALIZE_TEND = true;
+
+/**
+ * 기간 길이에 맞는 기준표 — 1·2년은 그 해의 표, 3~4년은 기본(3년) 표, 5년 이상은 5년 표.
+ * 강한 구간의 달 평균 결도 기간이 짧을수록 크게 흔들려 한 기준으로 견주면 짧은 기간이 더 튀어 보였다(scripts/build-event-baseline.mjs)
+ * @param {object} [baseline] 기준표(시험용으로 바꿔 끼울 수 있다). byYears 가 없으면 domains 하나를 쓴다
+ */
+export function baselineFor(domain, years, baseline = EVENT_BASELINE) {
+  const by = baseline?.byYears;
+  const key = !by || !years ? null : years <= 1 ? '1' : years === 2 ? '2' : years >= 5 ? '5' : null;
+  return (key && by[key]?.domains?.[domain]) ?? baseline?.domains?.[domain] ?? null;
+}
+
+export function normalizeTend(tend, domain, tagStats = EVENT_BASELINE?.domains?.[domain]?.tagStats) {
+  if (!tagStats) return null;
+  return Object.fromEntries(Object.entries(tagStats).map(([k, s]) => [k, ((tend?.[k] ?? 0) - s.mean) / (s.sd || 1)]));
+}
+
+/**
+ * LEVEL 4 — 정규화한 결로 읽는 성향 축.
+ *
+ * 축 값 d = (a 쪽 낱말 z 평균) − (b 쪽 낱말 z 평균). 이 d 도 명반마다 퍼지는 폭이 축마다 달라서, 고정 문턱(예전 0.4·1)으로
+ * 자르면 '뚜렷'이 명반의 절반에게 붙었다(2026-11-27 검토: "속도=빠르게 진행(뚜렷, 명반 51%)" — 동전 던지기 수준).
+ * 그래서 후보 구분도와 같은 잣대로 본다 — d 를 명반 평균·표준편차 대비(s)로 바꿔 |s| ≥ 1.5 뚜렷 · ≥ 1 약간 · 그 밑은 팽팽.
+ * 정규분포라면 한쪽으로 '약간' 이상은 명반의 16% 남짓이다. 기준(axisStats)이 없으면 예전 고정 문턱을 쓴다.
+ * 날 값으로 축에 걸린 신호가 거의 없으면(합 2 미만) '근거 부족'이다.
+ */
+export const AXIS_CLEAR = 1.5, AXIS_SLIGHT = 1;
+export function attributesOfNormalized(z, raw, domain, axisStats = EVENT_BASELINE?.domains?.[domain]?.axisStats) {
+  const axes = ATTRIBUTE_AXES[domain] ?? ATTRIBUTE_AXES.직업;
+  const avg = (ks) => (ks.length ? ks.reduce((t, k) => t + (z[k] ?? 0), 0) / ks.length : 0);
+  return axes.map((ax) => {
+    const [aK, bK] = AXIS_KEYS[ax.key] ?? [[], []];
+    const rawSum = [...aK, ...bK].reduce((t, k) => t + (raw?.[k] ?? 0), 0);
+    if (rawSum < 2) return { key: ax.key, a: ax.a, b: ax.b, lean: null, strength: '근거 부족' };
+    const d = avg(aK) - avg(bK);
+    const st = axisStats?.[ax.key];
+    const s = st ? (d - st.mean) / (st.sd || 1) : null;
+    const v = s ?? d;
+    const [clear, slight] = s != null ? [AXIS_CLEAR, AXIS_SLIGHT] : [1, 0.4];
+    const strength = Math.abs(v) >= clear ? '뚜렷' : Math.abs(v) >= slight ? '약간' : '팽팽';
+    return { key: ax.key, a: ax.a, b: ax.b, lean: v > 0 ? ax.a : v < 0 ? ax.b : null, strength,
+      d: Math.round(d * 100) / 100, ...(s != null ? { s: Math.round(s * 10) / 10 } : {}) };
+  });
+}
+
 /** LEVEL 4 — 사건 속성 */
 export function attributesOf(tend, domain) {
   const axes = ATTRIBUTE_AXES[domain] ?? ATTRIBUTE_AXES.직업;
@@ -959,11 +1021,22 @@ export function inferEvents(grid, domain, opts = {}) {
   for (const w of windows) bump(overall, w.tend);
   if (!windows.length) for (const r of rows) bump(overall, r.tend, 0.3);
 
-  const cands = candidatesOf(overall, domain);
-  const attrs = attributesOf(overall, domain);
+  // 사람 단위 후보·성향 축은 정규화한 결로 — 날 값이면 흔한 낱말로 만든 후보가 누구에게나 이긴다(normalizeTend).
+  // 정규화는 강한 구간 **달 평균** 결로 한다. 강한 구간은 기간의 상위 몇 할 달이라 기간이 짧으면 합이 줄어든다 —
+  // 합으로 견주면 2년짜리 질문("2027년에 …")은 3년 기준표 앞에서 누구나 평균 아래로 나왔다(2026-11-27)
+  const span = windows.length ? windows.reduce((t, w) => t + w.months, 0) : rows.length * 0.3;
+  const perMonth = Object.fromEntries(Object.entries(overall).map(([k, v]) => [k, v / (span || 1)]));
+  // 기준은 기간 길이에 맞는 표에서(baselineFor)
+  const years = (grid.toYear ?? grid.fromYear) - grid.fromYear + 1;
+  const base = NORMALIZE_TEND ? baselineFor(domain, years) : null;
+  const z = base?.tagStats ? normalizeTend(perMonth, domain, base.tagStats) : null;
+  const cands = candidatesOf(z ?? overall, domain);
+  const attrs = z ? attributesOfNormalized(z, overall, domain, base.axisStats) : attributesOf(overall, domain);
 
-  // §15 — 상충. 같은 축의 양쪽이 모두 두툼하면 숨기지 않는다
-  const conflicts = attrs
+  // §15 — 상충. 같은 축의 양쪽이 모두 두툼하면 숨기지 않는다.
+  // 날 값의 비율로 본다(양쪽 결의 양이 비슷한가) — 정규화한 축의 '팽팽'은 "명반 평균 수준"이라는 뜻이라 상충이 아니다.
+  // 정규화한 축으로 세면 거의 모든 축이 상충이 되어 단언 등급이 늘 한 단계 내려간다
+  const conflicts = (z ? attributesOf(overall, domain) : attrs)
     .filter((a) => a.strength === '팽팽')
     .map((a) => `${a.key}: ${a.a} / ${a.b} 양쪽 근거가 비슷하다`);
 
@@ -996,6 +1069,12 @@ export function inferEvents(grid, domain, opts = {}) {
     bestWindow,
     candidates: cands,
     attributes: attrs,
+    // 사람 단위 결(날 값의 합 · 강한 구간 달 평균)과 정규화 여부 — 기준표를 다시 만들 때(scripts/build-event-baseline.mjs) 쓴다
+    tend: overall,
+    tendPerMonth: perMonth,
+    normalized: !!z,
+    // 계산 기간 길이(해) — 판정 지표가 같은 기간의 기준표와 견준다(verdict.js)
+    years,
     conflicts,
     scenarios: {
       main: main && { name: main.name, weight: main.score > 0 ? '상대적으로 강함' : '근거 얇음' },

@@ -12,8 +12,10 @@
 import { buildContext, READING_PROMPT, buildCompatContext, COMPAT_PROMPT,
          domainSections, monthSection, dayContext, targetDayContext, FAMILY_NOTE, weddingDayCandidates } from './aiContext.js';
 import { readForecast } from './forecast.js';
-import { routeQuestion, inheritPlan, targetDayOf } from './hires/router.js';
+import { routeQuestion, inheritPlan, targetDayOf, yearlyOf, yearlyPlan, YEARLY_ITEMS } from './hires/router.js';
 import { buildHiRes, formatTraits } from './hires/context.js';
+import { yearlyTiming, yearlyRecords, formatYearly } from './hires/yearly.js';
+import { fromJD } from './core/astro.js';
 import * as PAIR from './hires/pair.js';
 import { horaryCast, formatHorary } from './systems/horary.js';
 import { loadCreditStatus } from './credits.js';
@@ -89,7 +91,19 @@ function intentOf(plan, pair) {
   const pick = ['domains', 'scopeLock', 'asksChoice', 'asksOutcome', 'needsHorary', 'asksDay', 'needsDay',
     'needsPlace', 'family', 'traitsOnly', 'fallback', 'wantsMonths', 'periodExplicit'];
   // 도시 이름은 보내지 않고 개수만 — 사건 판정의 입력 완성도(후보 목적지가 있는가)에만 쓴다
-  return { ...Object.fromEntries(pick.map((k) => [k, plan[k] ?? null])), lifetime: !!plan.needsLifetime, cityCount: plan.cities?.length ?? 0 };
+  return { ...Object.fromEntries(pick.map((k) => [k, plan[k] ?? null])), lifetime: !!plan.needsLifetime, cityCount: plan.cities?.length ?? 0,
+    // 신년운세 — 그 해와 제목을 달 요청 항목(prompt.ts planAnswer 가 답의 모양·출력 검사에 쓴다)
+    ...(plan.yearly ? { yearly: plan.yearly, requestItems: plan.requestItems ?? YEARLY_ITEMS } : {}) };
+}
+
+/**
+ * 빠른 질문의 신년운세 — 11·12월에는 이듬해, 그 밖에는 올해(한국 시각).
+ * 요청 항목을 적어 보내 서버가 항목마다 제목이 있는지 검사하게 한다.
+ */
+function yearlyQuick(now = Date.now()) {
+  const kst = new Date(now + 9 * 3600e3);
+  const y = kst.getUTCMonth() + 1 >= 11 ? kst.getUTCFullYear() + 1 : kst.getUTCFullYear();
+  return [`${y} 신년운세`, `${y}년 신년운세를 봐 주세요. 요청 항목: ${YEARLY_ITEMS.join(', ')}`];
 }
 
 /**
@@ -101,6 +115,7 @@ function intentOf(plan, pair) {
  */
 const SOLO_BASE = [
   ['전체 풀이', READING_PROMPT],
+  yearlyQuick(),
   ['과거 맞춰보기', '지난 십 년을 한 해씩 짚어서, 그 해에 어떤 일이 있었을지 구체적으로 말해주세요. 이직·이별·이사·시험·돈 문제처럼 사람들이 실제로 겪는 일로 짚어주시고, 제가 맞는지 확인할 수 있게 해마다 한두 줄로 써주세요.'],
   ['날 잡기', '앞으로 넉 달 안에서 계약·면접·이사·수술처럼 중요한 일을 하기 좋은 날을 실제 날짜로 골라주세요. 무슨 일이냐에 따라 맞는 날이 다르면 그것도 나눠서 알려주시고, 피해야 할 날도 함께 짚어주세요.'],
   // 사건 판정(prompt.ts 'event') — 분야 낱말을 router 가 읽는 말로 적어 분야별 계산이 같이 실리게 한다.
@@ -260,27 +275,47 @@ export function initAI(form, fortune, forecast) {
 /** 달을 묻는 질문 — 이때만 달 단위 계산(월운·유월·트랜싯)과 달 표를 싣는다 */
 const MONTH_ASK = /몇 ?월|달별|월별|이번 ?달|다음 ?달|어느 ?달|무슨 ?달|몇 ?달|\d{1,2} ?월에/;
 
+/** 이 질문이 신년운세(한 해 리딩)면 그 해 — 해를 말하지 않으면 11·12월엔 이듬해 */
+export function yearlyTargetOf(question, input) {
+  if (!input) return null;
+  const now = fromJD((input.nowJD ?? 0) + 9 / 24);
+  return yearlyOf(question, input.civilYear ?? input.currentYear, now.m);
+}
+
 export function focusFor(question, calc, prevPlan = null) {
   if (!calc?.fortune) return null;
   try {
-    // 후속 질문("아까 그 시기", "그중 몇 월")은 앞 질문의 분야·기간을 잇는다
-    const routed = inheritPlan(routeQuestion(question, calc.fortune.input.currentYear), prevPlan);
-    // 달을 물었을 때만 달 단위 계산을 싣는다(hires/context.js formatHiRes)
-    const plan = { ...routed, wantsMonths: routed.needsDay || MONTH_ASK.test(question) };
+    const yearly = yearlyTargetOf(question, calc.fortune.input);
+    // 후속 질문("아까 그 시기", "그중 몇 월")은 앞 질문의 분야·기간을 잇는다. 신년운세는 그 한 해만 새로 센다
+    const raw = routeQuestion(question, calc.fortune.input.currentYear);
+    const routed = yearly ? yearlyPlan(raw, yearly) : inheritPlan(raw, prevPlan);
+    // 달을 물었을 때만 달 단위 계산을 싣는다(hires/context.js formatHiRes).
+    // 신년운세의 달 단위 값은 아래 '신년 시기 계산'이 정확한 날짜로 따로 싣는다 — 달별 원자료를 두 번 싣지 않는다
+    const plan = { ...routed, wantsMonths: !yearly && (routed.needsDay || MONTH_ASK.test(question)) };
     if (session) { session.lastPlan = plan; session.turnLedger = []; }
     const hires = buildHiRes(calc.fortune, calc.forecast, plan);
     // 성향만 물었으면 시기 계산·분야 구획 없이 속성별 담당 체계 구획만 보낸다
     if (plan.traitsOnly) return formatTraits(hires.json) || hires.text;
     // 시기·층 값에 근거 번호([TM1]…)를 붙여 맨 앞에 싣는다. 답은 이 번호를 인용하고, 화면은 번호를
     // 이 계산값의 이름표로 바꾼다(evidence.js). 맨 앞이라 단순 질문에서 층별 원자료를 덜어 낼 때도 남는다
-    const tm = timeLedger(hires.json);
+    const tm = timeLedger(hires.json, 26, { yearly: !!yearly });
+    // 원자료(hires.text)에 같은 값이 있는 번호는 이름만 싣는다 — 값은 원자료에서 한 번만
+    const parts = [formatLedger(tm, undefined, hires.text)];
+    if (yearly) {
+      // 신년 시기 계산 — 줄마다 번호가 붙어 있어 번호표에는 다시 싣지 않고 이름표 목록에만 더한다
+      const Y = yearlyTiming(calc.fortune, yearly);
+      const recs = yearlyRecords(Y).map((x, i) => ({ id: `TM${tm.length + i + 1}`, note: '', limits: '', ...x }));
+      parts.push(formatYearly(Y, recs));
+      tm.push(...recs);
+    }
     if (session) session.turnLedger = tm;
-    const parts = [formatLedger(tm), hires.text];
+    parts.push(hires.text);
 
     // 분야 구획은 **걸린 분야만** 온다. 일곱을 다 캐시에 넣어 두었더니
     // 자녀를 물어도 재물·건강이 따라가 캐시 덩어리가 47,600자였다.
     // 분야를 못 가린 질문(가족·오늘 운세…)에는 싣지 않는다 — 예전엔 폴백이 직업이라 직업 구획이 따라가 답이 직업 쪽으로 끌렸다
-    if (!plan.fallback) parts.push(domainSections(calc.fortune, plan.domains));
+    // 신년운세는 그해 시기 리딩이라 분야별 평생 풀이를 싣지 않는다 — 출생 명반 문맥에 체계별 값이 이미 있다
+    if (!plan.fallback && !yearly) parts.push(domainSections(calc.fortune, plan.domains));
     if (plan.family) parts.push(FAMILY_NOTE);
 
     // 질문이 짚은 하루(내일 수술·다음 주 금요일 면접)는 그날 운을 싣는다. 날짜를 고르는 질문(needsDay)은 아래 120일 표가 맡는다
@@ -524,8 +559,9 @@ function wire(context, calc = null, compat = null) {
     if (!document.hidden) loadCreditStatus().then(paintCredit);
   });
 
+  // 빠른 질문은 그 자체로 완결된 요청이라 블라인드로 보낸다 — 지난 대화를 싣지 않는다(신년운세 v2)
   document.querySelectorAll('.ai-quick button').forEach((b) => {
-    b.addEventListener('click', () => ask(quick[+b.dataset.q][1]));
+    b.addEventListener('click', () => ask(quick[+b.dataset.q][1], { blind: true }));
   });
   send.addEventListener('click', () => {
     const v = box.value.trim();
@@ -535,8 +571,14 @@ function wire(context, calc = null, compat = null) {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send.click();
   });
 
-  async function ask(question) {
+  /**
+   * @param {string} question
+   * @param {{blind?: boolean}} [opts] blind — 지난 대화·앞 질문의 분야/기간을 싣지 않고 이 질문만으로 묻는다.
+   *   빠른 질문 단추와 신년운세는 늘 블라인드다. 이어 묻는 질문(직접 친 글·이어서 물어보기)은 대화를 잇는다.
+   */
+  async function ask(question, opts = {}) {
     if (session.busy) return;
+    const blind = !!opts.blind || (!session.compat && !!yearlyTargetOf(question, session.calc?.fortune?.input));
     if (creditStatus.kind === 'exhausted') {
       box.value = question;
       showPaywall(log, '질문권이 모두 사용되었습니다. 질문은 입력창에 남겨 두었습니다.');
@@ -578,31 +620,36 @@ function wire(context, calc = null, compat = null) {
 
     try {
       // 궁합도 질문을 1인 명반과 같이 읽는다(질문 유형·사건 판정·점시). 계산은 두 사람 겹침만 돌린다
+      // 블라인드면 앞 질문의 분야·기간을 잇지 않는다
+      const prevPlan = blind ? null : session.lastPlan;
       if (session.compat) {
-        const routed = inheritPlan(routeQuestion(question, session.compat.A.input.currentYear), session.lastPlan);
+        const routed = inheritPlan(routeQuestion(question, session.compat.A.input.currentYear), prevPlan);
         session.lastPlan = { ...routed, wantsMonths: MONTH_ASK.test(question) };
         session.turnLedger = [];
       }
       const focus = session.compat
         ? pairFocus(question, session.compat, session.lastPlan)
-        : focusFor(question, session.calc, session.lastPlan);
+        : focusFor(question, session.calc, prevPlan);
       const sentFocus = redactNames(focus, session.names);
       // 사용량 로그에 남길 질문 분야. 원가를 질문 유형별로 보려고 보낸다
-      const category = session.compat ? 'pair' : (session.lastPlan?.domains ?? []).join(',');
-      // 지난 답의 근거 이름표는 평문으로 보낸다 — 이름표 꼴을 모델이 흉내 내지 않게
-      const history = session.messages.map((m) => (m.role === 'assistant' ? { ...m, content: plainEvidence(m.content) } : m));
+      const category = session.compat ? 'pair' : `${session.lastPlan?.yearly ? 'yearly:' : ''}${(session.lastPlan?.domains ?? []).join(',')}`;
+      // 지난 답의 근거 이름표는 평문으로 보낸다 — 이름표 꼴을 모델이 흉내 내지 않게.
+      // 블라인드는 이번 질문 하나만 보낸다(서버도 blind 면 이력을 버린다 — 두 겹으로 막는다)
+      const history = (blind ? session.messages.slice(-1) : session.messages)
+        .map((m) => (m.role === 'assistant' ? { ...m, content: plainEvidence(m.content) } : m));
       // 이번 답을 코드로 대조할 자료 — 서버(route.ts)와 같은 범위다
       turn = {
         sources: [session.context, sentFocus ?? '', ...history.map((m) => m.content)].join('\n'),
         validIds: evidenceIdsIn(session.context, sentFocus),
-        asksMonth: !!session.lastPlan?.wantsMonths,
+        // 신년운세는 월별 표가 답의 일부다
+        asksMonth: !!session.lastPlan?.wantsMonths || !!session.lastPlan?.yearly,
         map: ledgerMap(session.natalLedger, session.turnLedger),
       };
       const res = await fetch(ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ context: session.context, focus: sentFocus, messages: history, tier: AI_TIER, sessionId: session.id, category,
-          intent: intentOf(session.lastPlan, !!session.compat) }),
+          intent: intentOf(session.lastPlan, !!session.compat), blind }),
       });
 
       if (!res.ok || !res.body) {
@@ -634,6 +681,11 @@ function wire(context, calc = null, compat = null) {
             // 흘러오는 중에도 검증·근거 변환을 거친 글을 그린다 — 지워질 문장을 보여 줬다 거두지 않게
             bubble.innerHTML = renderText(shownAnswer(acc, turn));
             if (stick) log.scrollTop = log.scrollHeight;
+          } else if (ev.retry) {
+            // 서버의 출력 검사(블라인드·근거 노출·항목 누락·날짜 수·금지 표현·건강 예측)에 걸려 한 번 다시 쓴다 — 받던 글을 비운다.
+            // reasons 에 retryFailed 가 오면 다시 쓰기가 실패해 첫 답이 그대로 다시 흘러온다
+            acc = '';
+            bubble.innerHTML = ev.reasons?.includes('retryFailed') ? '' : '<p class="ai-wait">검사에 걸린 부분을 고쳐 다시 쓰는 중…</p>';
           } else if (ev.error) {
             throw Object.assign(new Error(ev.error), { fromServer: true });
           } else if (ev.done) {
@@ -677,7 +729,7 @@ function wire(context, calc = null, compat = null) {
       again.type = 'button';
       again.className = 'ai-retry';
       again.textContent = '다시 묻기';
-      again.addEventListener('click', () => { again.remove(); ask(question); });
+      again.addEventListener('click', () => { again.remove(); ask(question, opts); });
       bubble.appendChild(again);
 
       // 끊긴 답은 기록에 넣지 않는다. 반쪽짜리가 다음 질문에 딸려 올라가면

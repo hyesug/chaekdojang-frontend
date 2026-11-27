@@ -72,7 +72,7 @@ const BREAK = { 0: 9, 9: 0, 1: 4, 4: 1, 2: 11, 11: 2, 3: 6, 6: 3, 5: 8, 8: 5, 7:
 export const isBreak = (a, b) => BREAK[a] === b;
 
 /** 형(刑): 서로 벼르고 다스리는 관계 */
-const TRIPLE_PUNISH = [[2, 5, 8], [1, 10, 7]];        // 寅巳申 · 丑戌未
+export const TRIPLE_PUNISH = [[2, 5, 8], [1, 10, 7]];        // 寅巳申 · 丑戌未
 const MUTUAL_PUNISH = [[0, 3]];                        // 子卯
 const SELF_PUNISH = [4, 6, 9, 11];                     // 辰午酉亥
 export function punishment(a, b) {

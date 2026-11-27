@@ -121,7 +121,8 @@ export function formatHorary(h, question) {
   if (!h) return '';
   return [
     '## 질문시각 점시 (占時) — 이 질문을 받은 순간으로 세운 괘',
-    `물음: ${String(question ?? '').slice(0, 120)}`,
+    // 이 줄은 system 메시지(<timing>)로 간다 — 사용자 글의 꺾쇠는 전각으로(태그 위장 막기, 서버도 한 번 더 막는다)
+    `물음: ${String(question ?? '').slice(0, 120).replace(/</g, '＜').replace(/>/g, '＞')}`,
     `세운 때: ${h.at} (${h.lunar}) · 매화역수 시간기괘법`,
     `본괘 ${h.hexNum}. ${h.hexName}(${h.hexKr}) — ${h.hexText}`,
     `동효 제${h.movingLine}효 — ${LINE_ROLE[h.movingLine - 1]}`,

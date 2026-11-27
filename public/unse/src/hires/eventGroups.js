@@ -103,7 +103,12 @@ export const groupNames = (field) => [...new Set(Object.values(FIELD_GROUPS[fiel
  * 지시문에만 있는 후보 — 엔진이 점수를 매기지 않는다(무언가 일어나지 않는 쪽). 후보가 변화 쪽뿐이면
  * 구분도가 '있음'일 때 늘 변화 사건을 고르게 되어, 유지·미성사 자리를 하나씩 둔다(2026-11-27 검토).
  */
-export const UNSCORED = { 직업: ['준비하지만 기간 안에 성사 안 됨'], 재정: ['큰 변화 없이 유지'], 학업: ['하던 것을 이어감'] };
+export const UNSCORED = {
+  직업: ['준비하지만 기간 안에 성사 안 됨'],
+  '연애·결혼': ['큰 변화 없이 이어짐'],
+  재정: ['큰 변화 없이 유지'],
+  학업: ['하던 것을 이어감'],
+};
 
 /** 예전 이름 */
 export const careerGroupLine = () => groupLine('직업');

@@ -18,6 +18,7 @@ import { toJD, toJDN, fromJD, prevSolarTermJD, solarTermSector, solarTermJD } fr
 import { j } from './core/josa.js';
 import { ganzhiName, yearPillar, STEMS_KR, BRANCHES_KR } from './core/ganzhi.js';
 import { prepareInput, SYSTEMS } from './engine.js';
+import { AREA_BASELINE } from './data/areaBaseline.js';
 import { domainWeight } from './systems/_base.js';
 
 /** 여섯 영역. 총운은 나머지를 아우르는 자리다 */
@@ -367,10 +368,22 @@ const AREA_TEXT = {
 
 const KIND_IDX = { day: 0, month: 1, year: 2, week: 3 };
 
+/**
+ * 분야 점수 → 높음·보통·낮음. 분야마다 명반·날짜 사이의 평균·표준편차(data/areaBaseline.js)와 견줘 ±1 표준편차 밖이면 높음·낮음.
+ * 고정 구간(62·42)은 분야마다 계산식이 기우는 쪽을 그대로 옮겼다 — 무작위 명반의 올해 건강운이 높음 3% · 낮음 47%,
+ * 학업운이 높음 27% · 낮음 10%(scripts/build-area-baseline.mjs). 점수는 그대로 두고 문장을 고를 때만 견준다.
+ * 기준표에 없는 꼴(이레)은 예전 고정 구간으로.
+ */
+export function areaBand(area, score, kind) {
+  const b = AREA_BASELINE.kinds[kind]?.[area];
+  if (!b?.sd) return score >= 62 ? 'high' : score >= 42 ? 'mid' : 'low';
+  const z = (score - b.mean) / b.sd;
+  return z >= 1 ? 'high' : z < -1 ? 'low' : 'mid';
+}
+
 /** 점수를 문장으로 */
 export function areaText(area, score, kind) {
-  const band = score >= 62 ? 'high' : score >= 42 ? 'mid' : 'low';
-  return AREA_TEXT[area][band][KIND_IDX[kind] ?? 0];
+  return AREA_TEXT[area][areaBand(area, score, kind)][KIND_IDX[kind] ?? 0];
 }
 
 /** 그 시기 전체를 한 줄로 */

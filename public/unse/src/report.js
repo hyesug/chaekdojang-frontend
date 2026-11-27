@@ -17,7 +17,7 @@
  * ── 여기서 문장을 새로 짓지 않는다 ─────────────────────────
  * 고르고 배열만 한다. 새로 지으면 어느 계산에서 나온 말인지 추적할 수 없다.
  */
-import { areaText } from './forecast.js';
+import { areaText, areaBand } from './forecast.js';
 import { currentDaeun, computeDaeun, TEN_GOD_GROUP, elementDistribution, tenGod, tenGodDistribution, branchRelations } from './core/ganzhi.js';
 import { buildBoard, decadeLimits, palaceMap, sihwaOn, stackAt } from './hires/ziwei.js';
 import { readAll, auxReads, bestRead } from './hires/interpret.js';
@@ -693,8 +693,9 @@ export function periodFlow(r, block, kind) {
     const s = block.areas?.[a]?.score;
     if (s == null) return null;
     if (!e?.[a]) return [a, areaText(a, s, kind)];
-    // 점수는 같은 결 안에서의 세기로만 덧붙인다
-    const tail = s >= 62 ? ' 이 분야는 흐름도 좋은 편입니다.' : s < 42 ? ' 이 분야는 흐름이 약한 편이라 한 번 더 확인하세요.' : '';
+    // 점수는 같은 결 안에서의 세기로만 덧붙인다 — 분야마다 기준선 대비(areaBand, 고정 구간은 건강이 늘 '약한 편'이었다)
+    const band = areaBand(a, s, kind);
+    const tail = band === 'high' ? ' 이 분야는 흐름도 좋은 편입니다.' : band === 'low' ? ' 이 분야는 흐름이 약한 편이라 한 번 더 확인하세요.' : '';
     return [a, `${e[a]}${tail}`];
   }).filter(Boolean);
   // 십신 이름은 화면에 쓰지 않는다(용어) — 뜻만
@@ -1319,7 +1320,8 @@ function yearLineOf(x) {
   return x.text;
 }
 
-function yearDetail(r, f) {
+/** 결과지의 올해 칸(분야별로 한눈에 · 체계마다 본 올해 · 내 명반 위에서 올해 움직이는 자리) — 테스트가 부르려고 내보낸다 */
+export function yearDetail(r, f) {
   const yr = f?.year?.period?.sajuYear ?? r.input.currentYear;
   const out = [];
 
@@ -1360,8 +1362,9 @@ function yearDetail(r, f) {
     for (const key of ['day', 'month', 'year', 'hour']) {
       const pz = r.chart.pillars[key];
       if (!pz) continue;
-      // 원진 같은 보조 관계는 넣지 않는다
-      const rel = branchRelations(pz.branch, yb).find((x) => !x.minor);
+      // 원진 같은 보조 관계는 넣지 않는다. 반합(삼합 셋 가운데 둘)도 — 기둥 넷 가운데 하나와만 맺혀도 되니 무작위 명반
+      // 300개의 65~73%에게 '붙는 인연'이 나갔다(충 29~32%). 육합만 세면 27~33%로 충과 같은 무게가 된다(2026-11-28)
+      const rel = branchRelations(pz.branch, yb).find((x) => !x.minor && x.kind !== '반합');
       if (!rel) continue;
       const kind = rel.kind === '충' ? '충' : /합/.test(rel.kind) ? '합' : /형/.test(rel.kind) ? '형' : null;
       if (kind) (pillarHits[kind] ??= []).push(PILLAR_SCENE[key][1]);

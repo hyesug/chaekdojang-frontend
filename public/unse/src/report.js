@@ -18,6 +18,7 @@
  * 고르고 배열만 한다. 새로 지으면 어느 계산에서 나온 말인지 추적할 수 없다.
  */
 import { areaText, areaBand } from './forecast.js';
+import { PAIR_REPORT_BASELINE } from './data/pairReportBaseline.js';
 import { currentDaeun, computeDaeun, TEN_GOD_GROUP, elementDistribution, tenGod, tenGodDistribution, branchRelations } from './core/ganzhi.js';
 import { buildBoard, decadeLimits, palaceMap, sihwaOn, stackAt } from './hires/ziwei.js';
 import { readAll, auxReads, bestRead } from './hires/interpret.js';
@@ -1517,9 +1518,15 @@ function kidsAdvice(rA, rB, sharedEvent) {
     }
   } catch { /* */ }
   if (sharedEvent) score += 1;
-  if (score >= 3) return { score, whether: '아이가 두 사람을 더 단단하게 묶어 주는 궁합입니다. 아이를 낳으면 관계에 힘이 되는 쪽입니다.', count: '둘 이상도 두 사람이 잘 감당하는 궁합입니다. 아이가 늘수록 집안에 활기가 돕니다.' };
-  if (score >= 1) return { score, whether: '아이가 관계에 힘이 되는 궁합입니다. 낳으면 두 사람이 한 팀으로 움직이게 됩니다.', count: '한두 명이 잘 맞습니다. 그 이상이면 두 사람의 시간과 여유가 먼저 줄어듭니다.' };
-  if (score === 0) return { score, whether: '아이가 있어도 없어도 관계의 무게가 크게 달라지지 않는 궁합입니다. 두 사람이 원하는 삶을 기준으로 정해도 됩니다.', count: '낳는다면 한 명에게 정성을 모으는 쪽이 두 사람에게 편합니다.' };
+  // 갈래는 무작위 두 사람의 점수와 견줘 자른다 — 0에 맞춰 자르면 평균(+1.5)이 이미 '힘이 되는' 쪽이라 79%가 아이 쪽 좋은 두 갈래를 받았다.
+  // 평균보다 1 표준편차 위 / 평균 이상 / 평균 밑 / 1 표준편차 밑(scripts/build-pair-report-baseline.mjs). 기준표가 없으면 예전 구간
+  const kb = PAIR_REPORT_BASELINE.kids;
+  const band = kb?.sd > 0
+    ? (() => { const z = (score - kb.mean) / kb.sd; return z >= 1 ? 3 : z >= 0 ? 1 : z > -1 ? 0 : -1; })()
+    : score >= 3 ? 3 : score >= 1 ? 1 : score === 0 ? 0 : -1;
+  if (band === 3) return { score, whether: '아이가 두 사람을 더 단단하게 묶어 주는 궁합입니다. 아이를 낳으면 관계에 힘이 되는 쪽입니다.', count: '둘 이상도 두 사람이 잘 감당하는 궁합입니다. 아이가 늘수록 집안에 활기가 돕니다.' };
+  if (band === 1) return { score, whether: '아이가 관계에 힘이 되는 궁합입니다. 낳으면 두 사람이 한 팀으로 움직이게 됩니다.', count: '한두 명이 잘 맞습니다. 그 이상이면 두 사람의 시간과 여유가 먼저 줄어듭니다.' };
+  if (band === 0) return { score, whether: '아이가 있어도 없어도 관계의 무게가 크게 달라지지 않는 궁합입니다. 두 사람이 원하는 삶을 기준으로 정해도 됩니다.', count: '낳는다면 한 명에게 정성을 모으는 쪽이 두 사람에게 편합니다.' };
   return { score, whether: '두 사람만의 시간이 먼저 단단해야 하는 궁합입니다. 아이는 서두르지 말고 둘의 생활이 자리 잡은 뒤에 생각하는 편이 좋습니다.', count: '낳는다면 한 명이 잘 맞습니다. 두 사람의 여유를 지키는 것이 아이에게도 좋습니다.' };
 }
 
@@ -1545,11 +1552,14 @@ export function pairLoveDigest(rA, rB, A, B, v, { married = false } = {}) {
   const av = (keys) => { const xs = keys.map((k) => v?.eightAxes?.find((x) => x.key === k)?.value).filter((x) => x != null); return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 50; };
   const love = av(['끌림', '감정', '대화']) + (pr?.hap ? 2 : 0);
   const wed = av(['생활', '돈', '역할분담', '장기유지']) + (seatGood ? 2 : seatBad ? -2 : 0);
-  const verdict = love - wed >= 2
+  const lean = Math.round((love - wed) * 10) / 10;
+  // 무작위 두 사람의 기울기 평균(+0.35)에 맞춰 자른다 — 0에 맞춰 자르면 연애형 24% · 결혼형 15%로 쏠렸다(scripts/build-pair-report-baseline.mjs)
+  const tilt = love - wed - (PAIR_REPORT_BASELINE.lean?.mean ?? 0);
+  const verdict = tilt >= 2
     ? { kind: '연애', text: married
       ? '설렘과 대화가 강한 부부입니다. 마음은 잘 통하니, 생활·돈·역할은 의식적으로 맞춰 가면 훨씬 편해집니다.'
       : '연애할 때 더 잘 맞는 궁합입니다. 끌림과 대화는 잘 통하지만, 같이 사는 일(생활·돈·역할)은 미리 맞춰 가야 합니다.' }
-    : wed - love >= 2
+    : tilt <= -2
       ? { kind: '결혼', text: married
         ? '같이 살수록 손발이 맞는 부부입니다. 생활은 잘 굴러가니, 둘만의 대화와 설렘을 일부러 챙겨 주세요.'
         : '결혼해서 더 잘 맞는 궁합입니다. 처음의 설렘보다 같이 살수록 손발이 맞는 관계입니다.' }
@@ -1608,7 +1618,7 @@ export function pairLoveDigest(rA, rB, A, B, v, { married = false } = {}) {
     kidsEv.length ? ['아이와 관련된 일이 생기기 쉬운 때', `${events.filter((e) => /아이/.test(e.title)).slice(0, 2).map((e) => e.when).join(', ')}. 자세한 내용은 아래 '앞으로 두 사람이 마주할 중요한 일'에 있습니다.`] : null,
   ].filter(Boolean);
 
-  return { married, verdict, relation: pr?.stem?.h ?? '', dating, marriage, care, fix, kids, events,
+  return { married, verdict: { ...verdict, lean }, kidsScore: rec?.score ?? null, relation: pr?.stem?.h ?? '', dating, marriage, care, fix, kids, events,
     // 맨 위 발견 카드(highlights.js buildPairHighlights)가 쓰는 재료
     wants: { a: wants(esA, spA), b: wants(esB, spB) },
     home: homeAdvice(rA, rB, A, B, esA, esB),

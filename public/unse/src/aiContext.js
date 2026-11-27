@@ -20,7 +20,7 @@ import { dictEntries, ziweiPalaceEntry } from './semantic/dict.js';
 import { readFortune } from './engine.js';
 import { futureDigest, careerFocus, lifeEventItems, periodFlow, pairLoveDigest, pairEventItems } from './report.js';
 import { buildCompatView } from './viewmodel.js';
-import { AREAS, readDay, makePeriod, todayKST } from './forecast.js';
+import { AREAS, readDay, makePeriod, todayKST, areaBand } from './forecast.js';
 import { candidatesToward, DIR8 } from './hires/location.js';
 import { yearDirections, monthDirections, goodDirectionsOn, dailyStar } from './systems/gujeong.js';
 import { solarTermSector, fromJD } from './core/astro.js';
@@ -44,6 +44,23 @@ import { verifiedCareer } from './semantic/index.js';
 import { FACTS_MAX, factId, hasValue } from './evidence.js';
 
 const p2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * 분야 점수의 평소 대비 한 줄 — 같은 분야를 무작위 명반·날짜의 기준선과 견준다(forecast.js areaBand, 화면 문장과 같은 잣대).
+ * 날 점수만 실으면 모델이 분야끼리 견줘 "건강이 가장 약하다"고 읽었다 — 건강운은 계산식이 늘 낮게 내서
+ * 무작위 명반의 47%가 고정 구간 '낮음'이었다(scripts/build-area-baseline.mjs).
+ * @param {object} block forecastPeriod 결과 · @param {'day'|'month'|'year'} kind
+ */
+function vsUsual(block, kind) {
+  const by = { high: [], low: [] };
+  for (const a of AREAS) {
+    const s = block?.areas?.[a]?.score;
+    if (s == null) continue;
+    const b = areaBand(a, s, kind);
+    if (b !== 'mid') by[b].push(a.replace('운', ''));
+  }
+  return `평소 대비: 높음 ${by.high.join('·') || '없음'} · 낮음 ${by.low.join('·') || '없음'} · 나머지 보통`;
+}
 
 /**
  * facts 배열을 한 줄로 접는다.
@@ -584,6 +601,7 @@ export function buildContext(form, r, f = null) {
         `${label} ${block.period.label} · ${gz.hanja}(${gz.kr}) — ` +
         AREAS.map((a) => `${a.replace('운', '')}${block.areas[a].score}`).join(' ')
       );
+      out.push(`  ${vsUsual(block, label === '오늘' ? 'day' : label === '이번 달' ? 'month' : 'year')}`);
       const top = block.results
         .slice()
         .sort((x, y) => (y.areas?.총운 ?? 0) - (x.areas?.총운 ?? 0))
@@ -606,14 +624,19 @@ export function buildContext(form, r, f = null) {
         .join('  ')
     );
     // 연간 평균이 무난해도 특정 절기에는 건강 흐름이 크게 내려갈 수 있다.
-    // AI가 연간 점수 하나로 그 저점을 지워버리지 않도록 별도 근거로 준다.
-    const healthLow = f.timeline.slice()
-      .sort((a, b) => (a.areas.건강운?.score ?? 50) - (b.areas.건강운?.score ?? 50))
+    // AI가 연간 점수 하나로 그 저점을 지워버리지 않도록 별도 근거로 준다 — 다만 평소(같은 분야의 명반·날짜 기준선)보다
+    // 낮은 달만. 예전에는 열두 달 가운데 낮은 세 달을 늘 실어, 건강이 무난한 사람에게도 "먼저 짚을 구간"이 생겼다
+    const healthLow = f.timeline
+      .filter((m) => m.areas.건강운?.score != null && areaBand('건강운', m.areas.건강운.score, 'month') === 'low')
+      .sort((a, b) => a.areas.건강운.score - b.areas.건강운.score)
       .slice(0, 3)
       .map((m) => `${m.from.m}월 ${m.from.d}일 이후`)
       .join(' / ');
-    out.push(`올해 건강 흐름이 낮게 잡힌 절기: ${healthLow}. 연간 평균이 무난하더라도 건강 질문에서는 이 구간을 먼저 짚을 것.`);
-    out.push('※ 점수는 열다섯 체계 평균을 눈금만 벌린 값이다. 50이 보통. 절대 수치가 아니라 영역끼리·달끼리 견주는 용도다.');
+    out.push(healthLow
+      ? `올해 건강 흐름이 평소보다 낮은 절기: ${healthLow}. 연간 평균이 무난하더라도 건강 질문에서는 이 구간을 먼저 짚을 것.`
+      : '올해 건강 흐름이 평소보다 낮은 절기: 없음.');
+    out.push('※ 점수는 열다섯 체계 평균을 눈금만 벌린 값이다. 분야마다 평균이 달라(건강은 낮게·학업은 높게 나오는 눈금) 분야끼리 점수를 견주지 않는다 — '
+      + '"평소 대비"(같은 분야를 무작위 명반·날짜와 견준 값)로 높고 낮음을 말하고, 같은 분야 안에서 달끼리는 견줘도 된다.');
     out.push('');
   }
 
@@ -750,6 +773,7 @@ export function targetDayContext(form, r, day) {
     const gz = block.period.ruling;
     const out = [`## 그날 운 — 질문이 짚은 날: ${day.label} (${day.y}년 ${day.m}월 ${day.d}일${row ? `, ${row.weekday}요일` : ''})`];
     out.push(`${gz.hanja}(${gz.kr})일 — ` + AREAS.map((a) => `${a.replace('운', '')}${block.areas[a].score}`).join(' '));
+    out.push(vsUsual(block, 'day'));
     const top = block.results.slice().sort((x, y) => (y.areas?.총운 ?? 0) - (x.areas?.총운 ?? 0)).slice(0, 4)
       .map((x) => `${x.name}(${x.headline})`).join(', ');
     if (top) out.push(`주요 근거: ${top}`);

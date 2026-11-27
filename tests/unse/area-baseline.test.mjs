@@ -9,9 +9,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { AREA_BASELINE } from '../../public/unse/src/data/areaBaseline.js';
-import { areaBand, areaText, forecastPeriod, makePeriod } from '../../public/unse/src/forecast.js';
+import { areaBand, areaText, forecastPeriod, makePeriod, readForecast } from '../../public/unse/src/forecast.js';
 import { prepareInput, readFortune } from '../../public/unse/src/engine.js';
 import { yearDetail } from '../../public/unse/src/report.js';
+import { buildContext } from '../../public/unse/src/aiContext.js';
 
 const AREAS = ['총운', '직장운', '금전운', '애정운', '학업운', '건강운'];
 let seed = 4242;
@@ -60,6 +61,29 @@ test('무작위 명반 — 올해 건강운이 열에 넷 낮음으로 가지 �
     assert.ok(c[a].high / N <= 0.32, `${a} 높음 ${c[a].high}/${N}`);
   }
   assert.ok(c.건강운.high >= 3, `건강운 높음 ${c.건강운.high}/${N} — 고정 구간에서는 3%였다`);
+});
+
+test('AI 문맥 — 분야 점수에 평소 대비를 붙이고 분야끼리 견주라고 하지 않는다 · 건강이 평소보다 낮은 달만 싣는다', () => {
+  const form = { name: '표본', gender: 'female', year: 1988, month: 4, day: 9, hour: 14, minute: 30, birthPlace: '대구', homePlace: '서울' };
+  const now = new Date('2026-11-28T03:00:00Z');
+  const f = readForecast(form, now);
+  const ctx = buildContext(form, readFortune(form, { now }), f);
+  const lines = ctx.split('\n');
+  for (const label of ['오늘 ', '이번 달 ', '올해 ']) {
+    const i = lines.findIndex((l) => l.startsWith(label) && / — 총\d/.test(l));
+    assert.ok(i >= 0, `${label} 줄이 없다`);
+    assert.match(lines[i + 1], /^ {2}평소 대비: 높음 \S+ · 낮음 \S+ · 나머지 보통$/, label);
+  }
+  assert.doesNotMatch(ctx, /영역끼리·달끼리 견주는/);
+  assert.match(ctx, /분야끼리 점수를 견주지 않는다/);
+  const m = ctx.match(/올해 건강 흐름이 평소보다 낮은 절기: ([^.]+)\./);
+  assert.ok(m, '건강 절기 줄이 없다');
+  if (m[1] !== '없음') {
+    for (const [, mo, d] of m[1].matchAll(/(\d+)월 (\d+)일 이후/g)) {
+      const row = f.timeline.find((x) => x.from.m === Number(mo) && x.from.d === Number(d));
+      assert.equal(areaBand('건강운', row.areas.건강운.score, 'month'), 'low', `${mo}월 ${d}일 — 평소보다 낮지 않은 달이 실렸다`);
+    }
+  }
 });
 
 test("올해 칸 '붙는 인연'은 육합만 — 무작위 명반 열에 일곱에게 나가지 않는다", () => {

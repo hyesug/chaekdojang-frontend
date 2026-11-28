@@ -16,6 +16,7 @@
  */
 
 import { prepareInput, SYSTEMS } from './engine.js';
+import { j } from './core/josa.js';
 
 /** 점수를 다섯 단계로 나눈다 */
 export function toVerdict(score) {
@@ -42,11 +43,11 @@ export function compareFortune(formA, formB) {
 
   for (const sys of SYSTEMS) {
     if (!sys.compare) {
-      skipped.push({ system: sys.meta.name, reason: '이 체계에는 두 사람을 견주는 산법이 없습니다' });
+      skipped.push({ system: sys.meta.name, reason: '이 체계에는 두 사람을 견주는 산법이 없어요' });
       continue;
     }
     if (sys.meta.requiresTime && !bothTimed) {
-      skipped.push({ system: sys.meta.name, reason: '두 사람 모두의 출생 시각이 필요합니다' });
+      skipped.push({ system: sys.meta.name, reason: '두 사람 모두의 출생 시각이 필요해요' });
       continue;
     }
     try {
@@ -79,7 +80,7 @@ const CORE = new Set(['saju', 'jamidusu', 'astrology', 'vedic']);
 
 function synthesizeCompat(results, nameA, nameB) {
   if (!results.length) {
-    return { score: 0, verdict: '판정 불가', text: '견줄 수 있는 체계가 없습니다.', buckets: {}, split: null, best: [], worst: [] };
+    return { score: 0, verdict: '판정 불가', text: '견줄 수 있는 체계가 없어요.', buckets: {}, split: null, best: [], worst: [] };
   }
 
   const weights = results.map((r) => r.weight ?? 1);
@@ -108,14 +109,14 @@ function synthesizeCompat(results, nameA, nameB) {
 
   sentences.push(
     split
-      ? `열다섯 체계의 의견이 갈립니다. ${good}개는 잘 맞는다 하고 ${bad}개는 어렵다고 합니다. ` +
-        '이런 조합은 "애매하다"가 아니라 "어떤 면은 아주 잘 맞고 어떤 면은 계속 부딪친다"는 뜻에 가깝습니다. ' +
-        '아래에서 어느 쪽이 무엇을 보고 그렇게 말하는지 확인하는 편이 낫습니다.'
+      ? `열다섯 체계의 의견이 갈려요. ${good}개는 잘 맞는다 하고 ${bad}개는 어렵다고 해요. ` +
+        '이런 조합은 "애매하다"가 아니라 "어떤 면은 아주 잘 맞고 어떤 면은 계속 부딪친다"는 뜻에 가까워요. ' +
+        '아래에서 어느 쪽이 무엇을 보고 그렇게 말하는지 확인하는 편이 나아요.'
       : good > bad * 2
-      ? `견준 ${results.length}개 체계 가운데 ${good}개가 잘 맞는 조합이라고 봅니다. 크게 어긋나는 지점 없이 서로를 편하게 하는 관계입니다.`
+      ? `견준 ${results.length}개 체계 가운데 ${good}개가 잘 맞는 조합이라고 봐요. 크게 어긋나는 지점 없이 서로를 편하게 하는 관계예요.`
       : bad > good * 2
-      ? `견준 ${results.length}개 체계 가운데 ${bad}개가 쉽지 않다고 봅니다. 다만 이 잣대들은 대부분 혼인을 전제로 만들어진 것이라 항목이 까다롭습니다. 맞지 않는다기보다 서로 신경 써야 할 지점이 많다는 쪽으로 읽으시는 편이 맞습니다.`
-      : `잘 맞는다는 쪽이 ${good}개, 무난이 ${buckets['무난'].length}개, 쉽지 않다는 쪽이 ${bad}개입니다. 한쪽으로 쏠리지 않은 평범한 분포입니다.`
+      ? `견준 ${results.length}개 체계 가운데 ${bad}개가 쉽지 않다고 봐요. 다만 이 잣대들은 대부분 혼인을 전제로 만들어진 것이라 항목이 까다로워요. 맞지 않는다기보다 서로 신경 써야 할 지점이 많다는 쪽으로 읽으시는 편이 맞아요.`
+      : `잘 맞는다는 쪽이 ${good}개, 무난이 ${buckets['무난'].length}개, 쉽지 않다는 쪽이 ${bad}개예요. 한쪽으로 쏠리지 않은 평범한 분포예요.`
   );
 
   // 명반을 통째로 보는 넷만 따로 센다. 개수만 보면 잣대가 굵은 체계와
@@ -125,19 +126,19 @@ function synthesizeCompat(results, nameA, nameB) {
     sentences.push(
       `이 가운데 명반을 통째로 세우는 네 체계(사주·자미두수·점성술·베딕)만 따로 보면 ` +
       `잘 맞는다 ${coreBuckets['좋음'].length}, 무난 ${coreBuckets['무난'].length}, ` +
-      `쉽지 않다 ${coreBuckets['어려움'].length}입니다. ` +
-      `잣대가 굵은 쪽이라 개수보다 이쪽을 먼저 보시는 편이 낫습니다.`
+      `쉽지 않다 ${coreBuckets['어려움'].length}개예요. ` +
+      `잣대가 굵은 쪽이라 개수보다 이쪽을 먼저 보시는 편이 나아요.`
     );
   }
 
   if (best.length) {
     sentences.push(
-      `가장 후하게 본 쪽은 ${best.map((r) => r.name).join(', ')}입니다.`
+      `가장 후하게 본 쪽은 ${j(best.map((r) => r.name).join(', '), '이에요')}.`
     );
   }
   if (worst.length && worst[0].tone < 1) {
     sentences.push(
-      `가장 박하게 본 쪽은 ${worst.map((r) => r.name).join(', ')}입니다. 여기서 지적하는 부분이 실제로 부딪칠 지점일 가능성이 큽니다.`
+      `가장 박하게 본 쪽은 ${j(worst.map((r) => r.name).join(', '), '이에요')}. 여기서 지적하는 부분이 실제로 부딪칠 지점일 가능성이 커요.`
     );
   }
 

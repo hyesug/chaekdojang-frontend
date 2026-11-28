@@ -321,3 +321,26 @@ test('자녀 성별은 사례 검증을 못 넘어 리포트·AI 어디에도 �
     assert.doesNotMatch(all, /성별은|아들|(?<![가-힣])딸/);
   }
 });
+
+test('사전 문장은 해요체다 — 합니다체가 섞이면 카드 안 말투가 갈린다(2026-11-28)', async () => {
+  const { toHaeyo } = await import('../../public/unse/src/core/haeyo.js');
+  const cases = {
+    '강합니다.': '강해요.', '있습니다.': '있어요.', '어렵습니다.': '어려워요.', '사람입니다.': '사람이에요.',
+    '시기입니다.': '시기예요.', '보입니다.': '보여요.', '다릅니다.': '달라요.', '만듭니다.': '만들어요.',
+    '오해를 삽니다.': '오해를 사요.', '챙깁니다.': '챙겨요.', '시간이 깁니다.': '시간이 길어요.',
+    '옮긴 것입니다.': '옮긴 거예요.', '아닙니다.': '아니에요.', '이런 일이 함께 옵니다:': '이런 일이 함께 와요:',
+  };
+  for (const [a, b] of Object.entries(cases)) assert.equal(toHaeyo(a), b, a);
+  const left = [];
+  for (const [group, entries] of Object.entries(dict)) {
+    for (const [key, e] of Object.entries(entries)) {
+      for (const v of Object.values(e ?? {})) {
+        if (typeof v !== 'string') continue;
+        // '니다' 앞 글자에 ㅂ 받침이 있으면 합니다체다('돌아다니다'는 아니다)
+        const formal = [...v.matchAll(/([가-힣])니다/g)].some((m) => (m[1].charCodeAt(0) - 0xac00) % 28 === 17);
+        if (formal) left.push(`${group}|${key}`);
+      }
+    }
+  }
+  assert.deepEqual(left, []);
+});

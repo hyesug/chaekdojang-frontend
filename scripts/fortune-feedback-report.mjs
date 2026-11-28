@@ -20,6 +20,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DICT_FILES } from '../public/unse/src/semantic/dictFiles.js';
 import { buildSentenceIndex, traceSources } from '../public/unse/src/semantic/sourceTrace.js';
+import { toHaeyo } from '../public/unse/src/core/haeyo.js';
 
 export const MIN_DOWN = 3;
 export const MIN_DOWN_RATE = 0.6;
@@ -66,7 +67,7 @@ export function summarize(items, index) {
 /** 고치기 전 후보 가운데, 그 문장이 지금 사전에 더는 없는(=고친) 것의 피드백 id */
 export function fixedIds(before, index) {
   const now = new Set(index.map((x) => x.text));
-  return [...new Set((before?.candidates ?? []).filter((c) => !now.has(c.text)).flatMap((c) => c.ids ?? []))];
+  return [...new Set((before?.candidates ?? []).filter((c) => !now.has(c.text) && !now.has(toHaeyo(c.text))).flatMap((c) => c.ids ?? []))];
 }
 
 async function resolveFixed(file) {

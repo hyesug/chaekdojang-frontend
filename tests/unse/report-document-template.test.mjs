@@ -190,7 +190,7 @@ test('궁합에서 기혼을 고르면 부부용 리포트 — 결혼 여부를 
   // 미혼·선택 안 함은 그대로, 재산·육아·일은 "함께 산다면"으로 보인다
   const single = pair(A, B);
   assert.match(single, /함께 산다면 — 재산·육아·일/);
-  for (const k of ['재산은 이렇게 모으면 좋습니다', '육아는 누가', '둘 다 일할까']) assert.match(single, rx(k));
+  for (const k of ['재산은 이렇게 모으면 좋아요', '육아는 누가', '둘 다 일할까']) assert.match(single, rx(k));
 });
 
 test('책 추천 — 그 사람에게 필요한 주제 셋을 이유와 함께 담고, 책은 서버 응답 뒤에 채운다', async () => {

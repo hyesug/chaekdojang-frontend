@@ -183,10 +183,12 @@ export const THINKING_BUDGET: Record<DetailLevel, number> = {
 };
 
 /**
- * 깊게 생각할지 — "자세히·전체 풀이·평생"만 effort medium, 나머지는 low.
+ * 깊게 생각할지 — 지금은 모든 답이 effort low.
+ * 예전에는 "자세히·전체 풀이·평생·신년운세"(심층)만 medium 이었는데, 표를 뺀 뒤에도 신년운세가 너무 느렸다(2026-11-28 사용자).
+ * 오래 걸리는 질문일수록 첫 글자까지 기다리는 시간이 길어서 심층도 low 로 맞춘다.
  * Opus 5.5 는 사고를 끌 수 없어(400) 깊이만 고른다. low 가 첫 글자가 빠르고 비용도 적다.
  */
-export const wantsThinking = (_tier: string, level: DetailLevel) => level === "long";
+export const wantsThinking: (tier: string, level: DetailLevel) => boolean = () => false;
 
 /**
  * 질문마다 붙이는 길이 지시 한 줄(캐시되지 않는 질문 뒤 자리라 짧게). 시스템 프롬프트의 단순·일반·심층 세 단계와 같다.

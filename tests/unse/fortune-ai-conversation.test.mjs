@@ -74,7 +74,8 @@ test('답 길이 — 소제목+짧은 문단이 기본이고, 자세히·비교�
   assert.ok(THINKING_BUDGET.long >= OUTPUT_BUDGET.long);
   // Opus 5.5 는 사고를 끌 수 없어 깊이만 — 자세히·평생만 medium, 나머지 low
   assert.equal(wantsThinking('CLAUDE_OPUS', 'normal'), false);
-  assert.equal(wantsThinking('CLAUDE_OPUS', 'long'), true);
+  // 심층(신년운세·전체 풀이)도 low — 오래 걸리는 질문일수록 첫 글자까지 기다렸다(2026-11-28 사용자)
+  assert.equal(wantsThinking('CLAUDE_OPUS', 'long'), false);
   for (const l of ['short', 'normal', 'long']) assert.ok(THINKING_BUDGET[l] >= OUTPUT_BUDGET[l] + 4000, '사고 몫까지 넉넉히');
 });
 

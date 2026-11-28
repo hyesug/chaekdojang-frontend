@@ -84,7 +84,7 @@ test('이번 답의 설계에 모양·먼저 볼 근거·길이·분야 규칙�
   assert.match(note, /질문 유형: 영역별 심층 분석 · 분야 직업/);
   assert.match(note, /### ① \(영역\)/);
   // v2 절대 규칙 3 — 카드의 근거 줄은 쉬운 말로만, 번호는 마지막 계산 근거표에만
-  assert.match(note, /근거: 체계 이름과 쉬운 말 한 줄\(번호 없이\)/);
+  assert.match(note, /근거: 무엇이 그렇게 보이게 하는지 쉬운 말 한 줄\(체계 이름·번호 없이\)/);
   assert.doesNotMatch(note, /명반 근거: \[번호\]/);
   assert.match(note, /## 종합 권고/);
   assert.match(note, /## 계산 근거표 — 표 \| 체계 \| 계산값 \| 번호 \|/);

@@ -67,7 +67,13 @@ const MAX_FOCUS_CHARS = 40_000;
  * 출력 검사(auditReading)에 걸리면 한 번만 다시 쓴다. 두 번째 답까지 300초 천장 안에 끝나야 하므로
  * 첫 답이 이 시간 안에 끝났을 때만 다시 쓴다. 넘으면 그대로 내보내고 로그에만 남긴다.
  */
-const RETRY_BUDGET_MS = 140_000;
+const RETRY_BUDGET_MS = 60_000;
+/**
+ * 다시 쓰는 규칙 — 안전 문제만(지난 대화를 가리킴 · 근거 원문 노출 · 질병·건강 예측).
+ * 예전에는 금지 표현 2회·항목 제목 누락에도 답 전체를 다시 써서, 신년운세가 첫 답(2분 안팎)을 지우고 같은 길이를
+ * 한 번 더 써 5분 가까이 걸렸다(2026-11-28 사용자 보고, 140초 안에 끝난 첫 답이면 다시 썼다). 나머지는 로그에만 남긴다.
+ */
+const RETRY_RULES = new Set(["blind", "tagLeak", "health"]);
 // 오래된 턴은 conversation.ts 가 요약으로 접으므로 원문으로 가는 것은 최근 몇 턴뿐이다.
 // 이 상한은 요약할 대상의 한도다. 넘으면 맨 앞 턴부터 빠진다.
 const MAX_MESSAGES = 80;
@@ -614,8 +620,9 @@ export async function POST(req: Request) {
         let audit = final.stop_reason === "end_turn" ? auditReading(answer, auditInput) : { ok: true, failures: [] as { rule: string; detail: string }[] };
         if (!audit.ok) {
           const inTime = Date.now() - requestedAt.getTime() < RETRY_BUDGET_MS;
-          logAudit(1, audit.failures, { retry: inTime });
-          if (inTime) {
+          const serious = audit.failures.some((f) => RETRY_RULES.has(f.rule));
+          logAudit(1, audit.failures, { retry: inTime && serious });
+          if (inTime && serious) {
             const first = { final, answer, check };
             spent = usageOf(final.usage);
             answer = "";

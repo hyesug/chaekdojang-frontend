@@ -294,6 +294,10 @@ test('화면은 검증·근거 변환을 거친 글을 그리고, 서버에 질�
   assert.match(route, /auditReading\(answer, auditInput\)/);
   assert.match(route, /retryNote\(audit\.failures\)/);
   assert.match(ai, /else if \(ev\.retry\)/);
+  // 다시 쓰기는 안전 문제만, 첫 답이 60초 안에 끝났을 때만 — 신년운세가 지우고 다시 써 5분 가까이 걸렸다(2026-11-28)
+  assert.match(route, /const RETRY_BUDGET_MS = 60_000;/);
+  assert.match(route, /const RETRY_RULES = new Set\(\["blind", "tagLeak", "health"\]\);/);
+  assert.match(route, /if \(inTime && serious\) \{/);
   // 세 입력을 태그로 가른다
   assert.match(route, /<chart>\\n\$\{context\}\\n<\/chart>/);
   assert.match(route, /<request>\\n\$\{m\.content\}\\n<\/request>/);

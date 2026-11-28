@@ -1,98 +1,134 @@
 /**
- * haeyo.js — 사전 문장(합니다체)을 화면에서 해요체로 읽히게 바꾼다
+ * haeyo.js — 합니다체 문장 끝을 해요체로 바꾼다 ("강합니다" → "강해요", "있습니다" → "있어요")
  *
- * 사전(dict/*.json)은 "~합니다·~습니다"로 쓰여 있고, 새로 쓴 문장·AI 답은 해요체라 한 카드 안에서 말투가 섞였다.
- * 사전 수천 줄을 고쳐 쓰는 대신 화면에 나가는 문장의 끝만 바꾼다. 활용이 확실한 꼴만 바꾸고,
- * 불규칙이 겹쳐 확신할 수 없는 꼴(예: 길다/생기다가 같은 "깁니다")은 표에 적힌 것만 바꾸고 나머지는 그대로 둔다.
- * 문장 가운데의 "~입니다만" 같은 꼴은 건드리지 않는다 — 마침표·물음표 앞의 끝만 본다.
+ * 화면 풀이의 카드 제목·한 줄 답은 해요체인데 사전 문장은 합니다체라 한 카드 안에서 말투가 섞였다(2026-11-28).
+ * 사전을 한 번 바꾸는 데 쓰고(scripts/unse-haeyo.mjs), 관리자 피드백 화면은 예전 합니다체로 저장된 문장을
+ * 지금 사전과 맞댈 때 이 함수로 양쪽을 같은 말투로 맞춘다(semantic/sourceTrace.js).
+ * import 없음 — 관리자 번들이 끌어와도 가볍다.
  */
 
 const BASE = 0xac00;
-const JUNG = ['ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅘ', 'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ', 'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ'];
-const split = (ch) => {
-  const c = ch.charCodeAt(0) - BASE;
-  if (c < 0 || c > 11171) return null;
-  return { cho: Math.floor(c / 588), jung: Math.floor((c % 588) / 28), jong: c % 28 };
-};
-const join = (cho, jung, jong = 0) => String.fromCharCode(BASE + cho * 588 + jung * 28 + jong);
-const J = (v) => JUNG.indexOf(v);
-const JONG_B = 17; // ㅂ 받침
+const isHangul = (c) => c >= '가' && c <= '힣';
+const parts = (c) => { const n = c.charCodeAt(0) - BASE; return { cho: Math.floor(n / 588), jung: Math.floor((n % 588) / 28), jong: n % 28 }; };
+const make = (cho, jung, jong = 0) => String.fromCharCode(BASE + cho * 588 + jung * 28 + jong);
+const hasJong = (c) => isHangul(c) && parts(c).jong !== 0;
 
-/** 표로만 바꾸는 꼴 — ㄹ 탈락·르·ㅂ·ㄷ·ㅅ 불규칙처럼 규칙으로 가리기 어려운 것 */
-const EXACT = {
-  삽니다: '살아요', 압니다: '알아요', 만듭니다: '만들어요', 엽니다: '열어요', 놉니다: '놀아요', 돕니다: '돌아요',
-  듭니다: '들어요', 붑니다: '불어요', 팝니다: '팔아요', 끕니다: '끌어요', 법니다: '벌어요', 웁니다: '울어요', 풉니다: '풀어요',
-  // '~할 겁니다'(것입니다)가 걸다보다 훨씬 흔하다
-  겁니다: '거예요', 것입니다: '거예요', 집니다: '져요', 칩니다: '쳐요', 핍니다: '펴요',
-  다릅니다: '달라요', 빠릅니다: '빨라요', 모릅니다: '몰라요', 고릅니다: '골라요', 오릅니다: '올라요', 흐릅니다: '흘러요',
-  부릅니다: '불러요', 이릅니다: '일러요', 기릅니다: '길러요', 누릅니다: '눌러요', 서두릅니다: '서둘러요',
-  바쁩니다: '바빠요', 기쁩니다: '기뻐요', 아픕니다: '아파요', 슬픕니다: '슬퍼요', 고픕니다: '고파요',
-  큽니다: '커요', 씁니다: '써요', 끕니다_: '꺼요', 뜹니다: '떠요', 틉니다: '터요',
-  깁니다: null, // 길다/생기다가 겹친다 — 바꾸지 않는다(생깁니다·맡깁니다 등은 아래 ㅣ 규칙이 앞 글자로 판단)
-  듣습니다: '들어요', 묻습니다: '물어요', 깨닫습니다: '깨달아요', 싣습니다: '실어요',
-  낫습니다: '나아요', 짓습니다: '지어요', 잇습니다: '이어요', 붓습니다: '부어요',
-  그렇습니다: '그래요', 이렇습니다: '이래요', 저렇습니다: '저래요', 어떻습니다: '어때요',
-  돕습니다: '도와요', 곱습니다: '고와요',
-};
-/** ㅂ 불규칙 형용사 끝 — "쉽습니다 → 쉬워요" */
-const B_IRREG = /(쉽|어렵|가볍|무겁|즐겁|반갑|고맙|아름답|덥|춥|맵|귀엽|부럽|시끄럽|더럽|부드럽|까다롭|날카롭|새롭|외롭|괴롭|자유롭|평화롭|지혜롭|여유롭|해롭|이롭|번거롭|안타깝|아깝|가깝|두렵|무섭|어둡|뜨겁|차갑|싱겁|사납|미덥|너그럽|부끄럽|자연스럽|조심스럽|만족스럽|부담스럽|걱정스럽|사랑스럽|고통스럽|혼란스럽|당황스럽|자랑스럽|번잡스럽|갑작스럽|새삼스럽|스럽)습니다$/;
+// 받침 번호
+const J_RIEUL = 8; const J_BIEUP = 17;
+// 모음 번호
+const V = { a: 0, ae: 1, eo: 4, e: 5, yeo: 6, ye: 7, o: 8, wa: 9, oe: 11, u: 13, wo: 14, wi: 16, eu: 18, ui: 19, i: 20 };
 
-/** 한 낱말(…니다)을 해요체로. 모르면 null */
-function word(w) {
-  if (w in EXACT) return EXACT[w];
-  if (/합니다$/.test(w)) return w.replace(/합니다$/, '해요');
-  if (/됩니다$/.test(w)) return w.replace(/됩니다$/, '돼요');
-  if (/십시오$/.test(w)) return w.replace(/십시오$/, '세요');
-  // '~이다' 동사(보이다·움직이다·줄이다…)의 '입니다'는 서술격 조사가 아니다 — 보여요·움직여요
-  const V = w.match(/(보|움직|기울|줄|높|붙|쌓|놓|쓰|모|받아들|먹|숙|녹|늘|섞|묶|덮|끓|뒤집|깎|속|기대|드러내 보)입니다$/);
-  if (V) return w.replace(/입니다$/, '').replace(/.$/, (c) => c) + '여요';
-  if (/것입니다$/.test(w)) return w.replace(/것입니다$/, '거예요');
-  if (/입니다$/.test(w)) {
-    const prev = w.slice(-4, -3);
-    const p = prev ? split(prev) : null;
-    if (!p) return null;
-    return w.replace(/입니다$/, p.jong ? '이에요' : '예요');
+/** 'ㅂ니다' 앞에서 ㄹ이 빠진 줄기 — 어절 끝으로 찾는다(긴 것부터) */
+const RIEUL_STEM = [
+  ['만듭', '만들'], ['힘듭', '힘들'], ['드뭅', '드물'], ['이끕', '이끌'], ['듭', '들'], ['법', '벌'], ['압', '알'],
+  ['엽', '열'], ['늡', '늘'], ['끕', '끌'], ['팝', '팔'], ['풉', '풀'], ['놉', '놀'], ['붑', '불'],
+  ['멉', '멀'], ['둥급', '둥글'], ['흔듭', '흔들'], ['밉', '밀'],
+  // '삽니다'는 '오해를 삽니다'(사다)가 많아 넣지 않는다. '깁니다'는 어절 전체일 때만 '길다'(word 안에서 따로)
+];
+/** 'ㄹ'이 빠진 것처럼 보여도 아닌 것 — RIEUL_STEM 보다 먼저 본다 */
+const NOT_RIEUL = ['생깁', '맡깁', '남깁', '옮깁', '즐깁', '여깁', '숨깁', '굶깁', '빼앗깁', '씻깁', '반깁', '신깁', '바랍', '자랍', '모자랍', '바답', '배웁', '키웁', '채웁', '세웁', '비웁', '태웁', '지웁', '띄웁', '깨웁', '피웁', '외웁', '도웁', '돕', '눕', '줍'];
+
+/** '습니다' 앞 불규칙 — 줄기 끝 → 바뀐 꼴(요 앞까지) */
+const IRREG = [
+  ['그렇', '그래'], ['이렇', '이래'], ['저렇', '저래'], ['어떻', '어때'], ['빨갛', '빨개'], ['파랗', '파래'], ['노랗', '노래'], ['하얗', '하얘'], ['까맣', '까매'],
+  ['듣', '들어'], ['깨닫', '깨달아'], ['걷', '걸어'], ['싣', '실어'], ['묻', '물어'],
+  ['낫', '나아'], ['짓', '지어'], ['붓', '부어'], ['잇', '이어'], ['젓', '저어'],
+  ['돕', '도와'], ['곱', '고와'],
+];
+/** ㅂ 받침이지만 규칙 활용 */
+const BIEUP_REGULAR = ['좁', '잡', '입', '씹', '뽑', '접', '업', '굽', '집', '넓', '밟', '짧', '얇', '엷', '수줍', '헙'];
+/** ㄷ·ㅅ 받침 규칙 활용(위 불규칙보다 긴 꼴이 먼저 맞으면 이쪽) */
+const REGULAR_FIRST = ['받', '믿', '닫', '얻', '쏟', '씻', '벗', '웃', '솟', '빼앗', '앗', '뜯', '묻어'];
+
+/** 줄기 끝 글자의 모음이 ㅏ·ㅗ 이면 '아', 아니면 '어' */
+const yang = (c) => { if (!isHangul(c)) return false; const v = parts(c).jung; return v === V.a || v === V.o || v === V.wa; };
+
+/** 받침 있는 줄기 + 어요/아요 */
+function closedStem(stem) {
+  if (/(았|었|였|겠|했)$/.test(stem)) return `${stem}어`;
+  if (REGULAR_FIRST.some((s) => stem.endsWith(s))) return stem + (yang(stem.at(-1)) ? '아' : '어');
+  for (const [a, b] of IRREG) if (stem.endsWith(a)) return stem.slice(0, -a.length) + b;
+  const last = stem.at(-1);
+  const p = parts(last);
+  if (p.jong === J_BIEUP && !BIEUP_REGULAR.some((s) => stem.endsWith(s))) {
+    return `${stem.slice(0, -1)}${make(p.cho, p.jung)}워`;   // 어렵 → 어려워, 가볍 → 가벼워
   }
-  if (B_IRREG.test(w)) {
-    const stem = w.replace(/습니다$/, '');
-    const last = split(stem.slice(-1));
-    return stem.slice(0, -1) + join(last.cho, last.jung, 0) + '워요';
-  }
-  if (/습니다$/.test(w)) {
-    const stem = w.replace(/습니다$/, '');
-    const last = stem.slice(-1);
-    const s = split(last);
-    if (!s || !s.jong) return null;
-    const bright = s.jung === J('ㅏ') || s.jung === J('ㅗ') || s.jung === J('ㅑ');
-    return `${stem}${bright ? '아요' : '어요'}`;
-  }
-  // 받침 없는 줄기 + ㅂ니다 — 마지막 글자 받침이 ㅂ
-  if (/니다$/.test(w)) {
-    const stem = w.replace(/니다$/, '');
-    const s = split(stem.slice(-1));
-    if (!s || s.jong !== JONG_B) return null;
-    const head = stem.slice(0, -1);
-    const v = JUNG[s.jung];
-    if (v === 'ㅏ' || v === 'ㅐ' || v === 'ㅓ' || v === 'ㅔ' || v === 'ㅕ' || v === 'ㅖ') return `${head}${join(s.cho, s.jung)}요`;
-    if (v === 'ㅗ') return `${head}${join(s.cho, J('ㅘ'))}요`;
-    if (v === 'ㅜ') return `${head}${join(s.cho, J('ㅝ'))}요`;
-    if (v === 'ㅚ') return `${head}${join(s.cho, J('ㅙ'))}요`;
-    if (v === 'ㅟ') return `${head}${join(s.cho, J('ㅟ'))}어요`;
-    // ㅣ 줄기는 ㅕ로 줄어든다 — 지킵→지켜, 내립→내려, 생깁→생겨, 마십→마셔. 한 글자짜리(깁니다)는 위 표에서 걸렀다
-    if (v === 'ㅣ' && head) return `${head}${join(s.cho, J('ㅕ'))}요`;
-    if (v === 'ㅢ') return `${head}${join(s.cho, J('ㅢ'))}어요`;
-    return null;
-  }
-  return null;
+  return stem + (yang(last) ? '아' : '어');
 }
+
+/** 받침 없는(또는 ㄹ이 빠진) 줄기 + 어요/아요 — 모음끼리 줄인다 */
+function openStem(stem) {
+  const last = stem.at(-1);
+  const head = stem.slice(0, -1);
+  const p = parts(last);
+  if (last === '하') return `${head}해`;
+  if (last === '되') return `${head}돼`;
+  if (p.jong) return stem + (yang(last) ? '아' : '어');                       // ㄹ 줄기(살 → 살아)
+  if (stem.endsWith('따르')) return `${stem.slice(0, -2)}따라`;
+  if (stem.endsWith('치르')) return `${stem.slice(0, -2)}치러`;
+  if (stem.endsWith('들르')) return `${stem.slice(0, -2)}들러`;
+  if (last === '르' && head) {                                                   // 르 불규칙: 다르 → 달라
+    const q = parts(head.at(-1));
+    return `${head.slice(0, -1)}${make(q.cho, q.jung, J_RIEUL)}${yang(head.at(-1)) ? '라' : '러'}`;
+  }
+  switch (p.jung) {
+    case V.a: case V.eo: case V.ae: case V.e: case V.yeo: case V.ye: case V.wa: case V.wo: return stem;
+    case V.o: return head + make(p.cho, V.wa);
+    case V.u: return head + make(p.cho, V.wo);
+    case V.i: return head + make(p.cho, V.yeo);
+    case V.eu: return head + make(p.cho, V.eo + (head && yang(head.at(-1)) ? -4 : 0));  // 쓰 → 써, 바쁘 → 바빠
+    case V.oe: return head + make(p.cho, 10);                                    // ㅙ
+    default: return `${stem}어`;                                                 // 바뀌 → 바뀌어, 띄 → 띄어
+  }
+}
+
+/** 이름씨 + 이다 — 받침이 있으면 '이에요', 없으면 '예요' */
+const copula = (noun) => (hasJong(noun.at(-1)) ? `${noun}이에요` : `${noun}예요`);
+/** '~이다' 꼴 움직씨 줄기 — 이름씨 + 입니다 와 헷갈리는 것 */
+const I_VERB = /^(놓|출렁|망설|머뭇|글썽|반짝|끄덕|속삭|보|줄|높|먹|붙|기울|들|늘|낮|섞|녹|속|죽|끓|움직|받아들|숙|드러|붙잡|덮|깎|꺾|모|끼|쓰|쌓|벌|몰아붙|내보|엿보|되보|흔들|돋보|녹아들|빨아들|끌어들|먹|줄|맞|숨죽|기울|부풀|불|쏟아붓)$/;
 
 /**
- * 문장들의 끝(…니다. / …니다? / …시오.)을 해요체로. 바꿀 수 없는 끝은 그대로 둔다.
- * @param {string} text
+ * 한 어절(공백으로 나뉜 덩어리)의 끝을 바꾼다. 바꿀 꼴이 아니면 그대로.
+ * @param {string} w 어절(뒤 문장 부호는 뗀 것)
  */
-export function haeyo(text) {
-  return String(text ?? '').replace(/([가-힣]+)(니다|십시오)(?=[.!?…]|$|\s*["'’”)])/g, (all, stem, end) => {
-    const out = word(stem + end);
-    return out ?? all;
-  }).replace(/([가-힣]+)니까\?/g, (all) => all); // 물음꼴은 드물어 그대로
+function word(w) {
+  let m = w.match(/^(.*?)(습니다|습니까)$/);
+  if (m && m[1]) {
+    const stem = m[1];
+    return closedStem(stem) + '요';
+  }
+  m = w.match(/^(.*)([가-힣])니(다|까)$/);
+  if (!m) return w;
+  const [, before, syl] = m;
+  const p = parts(syl);
+  if (p.jong !== J_BIEUP) return w;
+  const open = make(p.cho, p.jung);       // 'ㅂ' 뗀 글자
+  const stemOpen = before + open;
+  if (syl === '십' && before) return `${before}세요`;                             // 하십니다 → 하세요
+  if (syl === '겁' && !before) return '거예요';                                    // 할 겁니다
+  if (syl === '입') {
+    if (!before) return w;
+    if (before.endsWith('것')) return `${before.slice(0, -1)}거예요`;
+    if (before.endsWith('아니') ) return w;
+    if (I_VERB.test(before)) return `${openStem(stemOpen)}요`;                    // 보입니다 → 보여요
+    return copula(before);
+  }
+  if (syl === '닙' && before.endsWith('아')) return `${before}니에요`;             // 아닙니다 → 아니에요
+  const tail = w.slice(0, -2);            // '…ㅂ' 글자까지
+  const SPECIAL = { 깁: '길어', 서툽: '서툴러', 꽃핍: '꽃피어' };
+  for (const [a, b] of Object.entries(SPECIAL)) if (tail === a || (a.length > 1 && tail.endsWith(a))) return `${tail.slice(0, -a.length)}${b}요`;
+  if (!NOT_RIEUL.some((s) => tail.endsWith(s))) {
+    for (const [a, b] of RIEUL_STEM) {
+      if (tail.endsWith(a)) return `${openStem(tail.slice(0, -a.length) + b)}요`;
+    }
+  }
+  return `${openStem(stemOpen)}요`;
 }
+
+/** 문장 여럿이 든 글 — 어절마다 끝을 바꾼다. 뒤따르는 문장 부호·따옴표·괄호는 그대로 둔다 */
+export function toHaeyo(text) {
+  return String(text ?? '').replace(/[가-힣]+(?=[.!?,…:;'"’”)\]\s]|$)/g, (w) => word(w));
+}
+
+/** 화면 코드가 부르는 이름(sajuReport·report·forecast) — 사전을 바꾼 것과 같은 함수를 써서 두 말투 변환이 어긋나지 않게 */
+export const haeyo = toHaeyo;

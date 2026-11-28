@@ -150,14 +150,14 @@ test('리포트의 직업 추천은 근거 체계를 밝히고, 이직 사건은
 
   const career = lifeEventItems(r).filter((e) => e.domain === '직업');
   for (const e of career) {
-    assert.doesNotMatch(e.prep, /옮긴다면 .+ 쪽이 이 명반에 맞습니다/);
-    assert.match(e.prep, /일을 바꾼다면 자미두수·육임·숙요로 본 기질에는 .+ 쪽이 맞습니다\.$/);
+    assert.doesNotMatch(e.prep, /옮긴다면 .+ 쪽이 이 명반에 맞(습니다|아요)/);
+    assert.match(e.prep, /일을 바꾼다면 자미두수·육임·숙요로 본 기질에는 .+ 쪽이 맞아요\.$/);
   }
 
   // 사건 사전·기본 문장 — 외부 이직 하나로 못 박지 않는다
   const src = readFileSync('public/unse/src/report.js', 'utf8');
-  assert.match(src, /지금 조직 안에서 자리나 부서가 바뀔 수도, 다른 곳으로 옮길 수도, 같은 자리에서 맡는 일이 바뀔 수도 있습니다/);
-  assert.match(src, /지금 눈앞의 좋은 기회를 뒷날의 운 때문에 미룰 필요는 없습니다/);
+  assert.match(src, /지금 조직 안에서 자리나 부서가 바뀔 수도, 다른 곳으로 옮길 수도, 같은 자리에서 맡는 일이 바뀔 수도 있어요/);
+  assert.match(src, /지금 눈앞의 좋은 기회를 뒷날의 운 때문에 미룰 필요는 없어요/);
   for (const file of ['public/unse/dict/event-2.json', 'public/unse/dict/event-3.json']) {
     const dict = JSON.parse(readFileSync(file, 'utf8'));
     for (const [k, v] of Object.entries(dict)) {

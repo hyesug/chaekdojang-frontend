@@ -308,11 +308,14 @@ function cardCareer(r, d) {
   return card({
     q: '결국 나는 어떤 일로 자리를 잡는가',
     a: a ? a.replace(/[.]$/, '') : '',
-    body: para([roles?.lead ? d.know.work[0] : d.know.work[1]]) + (roles?.basis ? `<p class="sz-note">${esc(roles.basis)}</p>` : ''),
+    // roles.basis(어느 체계의 어느 자리로 골랐는지)는 AI 문맥·근거용이라 길다 — 화면에는 뜻만 한 줄로
+    // 일하는 모습(d.know.work[0])은 첫 카드에 이미 나왔다 — 직업을 답으로 쓸 때는 되풀이하지 않는다
+    body: para([roles?.lead ? '' : d.know.work[1]])
+      + (roles?.basis ? '<p class="sz-note">타고난 성향에 맞는 쪽이라는 뜻이에요. 실제로 얼마나 잘 해낼지는 경력과 실력이 정해요.</p>' : ''),
     // 직업 이름은 사례로 검증된 체계(자미두수·육임·숙요 등)가 낸 것 — 그 체계를 근거로. 없으면 사주 십신 무리
     basis: d.careerSource
-      ? basis('', `잘 맞는 직업을 짚은 체계 · ${d.careerSource.split('·').join(' · ')}`, '여러 체계가 함께 짚은 직업을 앞에', fromOf(d, [roles?.lead ? d.know.work[0] : d.know.work[1]]))
-      : groupBasis(r, strongestGroup(r), fromOf(d, [roles?.lead ? d.know.work[0] : d.know.work[1]])),
+      ? basis('', `잘 맞는 직업을 짚은 체계 · ${d.careerSource.split('·').join(' · ')}`, '여러 체계가 함께 짚은 직업을 앞에', fromOf(d, [roles?.lead ? '' : d.know.work[1]]))
+      : groupBasis(r, strongestGroup(r), fromOf(d, [roles?.lead ? '' : d.know.work[1]])),
   });
 }
 
@@ -383,7 +386,8 @@ function cardDont(r, d) {
   let u = null;
   try { u = usefulGod(r.chart); } catch { /* */ }
   return card({
-    q: '이것만은 하지 마세요',
+    // 내용이 금지 목록이 아니라 '빠지기 쉬운 버릇'이라 제목도 그에 맞춘다
+    q: '이런 버릇은 조심하세요',
     a: first(xs[0]).replace(/[.]$/, ''),
     body: items([
       ['', xs[0].slice(first(xs[0]).length).trim()],
@@ -394,9 +398,25 @@ function cardDont(r, d) {
   });
 }
 
-function cardEvents(r) {
+/** 앞 카드에 이미 나온 문장은 뺀다 — 사건 문장은 성향·돈·개운 문장을 덧붙여 만들어서 같은 말이 두 번 보였다 */
+function unseen(text, shown) {
+  const seen = (t) => t.length >= 15 && shown.includes(esc(t));
+  return String(text ?? '').split(/(?<=[.!?])\s+/)
+    .filter((s) => {
+      const t = s.replace(/[.!?]$/, '').replace(/^이 명반은\s+/, '');
+      // "이 명반에서 가장 옅은 것은 …이라, (앞 카드의 문장)"처럼 앞에 이음말만 붙인 것도 같은 말이다
+      const last = t.split(/,\s+/).at(-1);
+      // 직업 후보는 '어떤 일로 자리를 잡는가' 카드가 이미 말했다
+      if (/^일을 바꾼다면 .+ 쪽이 맞아요$/.test(t) && shown.includes('어떤 일로 자리를 잡는가')) return false;
+      return !seen(t) && !(last !== t && seen(last));
+    })
+    .join(' ').trim();
+}
+
+function cardEvents(r, shown = '') {
   let es = [];
   try { es = lifeEventItems(r); } catch { /* */ }
+  es = es.map((e) => ({ ...e, what: unseen(e.what, shown), prep: unseen(e.prep, shown) }));
   const now = Number(r.input.currentYear);
   const up = es.filter((e) => e.y >= now).slice(0, 3);
   if (!up.length) return null;
@@ -424,14 +444,16 @@ export function renderSajuReport(r, f) {
   const d = futureDigest(r);
   let months = [];
   try { months = nextMonths(r, f.today); } catch (err) { console.warn('months', err); }
-  const cards = [
+  const front = [
     cardNature(r, d), cardSeason(r, d), cardMonths(r, months), cardCareer(r, d), cardMoney(r, d),
-    cardNoble(r, d, months), cardLuck(r, d), cardDont(r, d), cardEvents(r),
-  ].filter(Boolean).map((c, i) => c(i + 1)).join('');
+    cardNoble(r, d, months), cardLuck(r, d), cardDont(r, d),
+  ].filter(Boolean);
+  const shown = front.map((c) => c(0)).join('');
+  const cards = [...front, cardEvents(r, shown)].filter(Boolean).map((c, i) => c(i + 1)).join('');
   return `
     <section class="sz" aria-label="명반 풀이">
       ${cards}
-      <p class="rp-note">여러 점술의 해석을 모은 기록이며 과학적으로 검증된 예측이 아닙니다.
+      <p class="rp-note">여러 점술의 해석을 모은 기록이며 과학적으로 검증된 예측이 아니에요.
         이직·투자·건강·관계 결정에서는 현실 조건과 객관적 자료를 우선해 주세요.</p>
     </section>`;
 }
@@ -638,7 +660,7 @@ export function renderPairSajuReport(pd, { type = '', today } = {}) {
   return `
     <section class="sz" aria-label="궁합 풀이">
       ${cards.filter(Boolean).map((c, i) => c(i + 1)).join('')}
-      <p class="rp-note">점술은 상징적 해석 도구이며 실제 미래를 확정하지 않습니다.
+      <p class="rp-note">점술은 상징적 해석 도구이며 실제 미래를 확정하지 않아요.
         결혼·이별·임신·투자·건강과 관련된 결정은 두 사람의 대화와 전문가의 객관적 조언을 우선해 주세요.</p>
     </section>`;
 }

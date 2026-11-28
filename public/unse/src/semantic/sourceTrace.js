@@ -3,8 +3,10 @@
  *
  * 관리자 '운세 피드백' 화면이 쓴다. 피드백에는 생년월일이 없으니 명반을 다시 계산할 수 없다 —
  * 대신 저장된 문장(snippet)을 사전 문장과 맞대어 출처(예: 사주 辛 일간 × 辰월 · 성격)를 붙인다.
- * 여기에는 import 를 두지 않는다(관리자 번들이 운세 계산 모듈을 끌어오지 않게).
+ * 운세 계산 모듈은 import 하지 않는다(관리자 번들이 무거워지지 않게) — 말투 맞춤(haeyo.js)만 쓴다.
+ * 사전은 2026-11-28 합니다체 → 해요체로 바뀌었다. 그 전에 저장된 피드백 문장도 같은 말투로 맞춰 맞댄다.
  */
+import { toHaeyo } from '../core/haeyo.js';
 
 const STEM = { 갑: '甲', 을: '乙', 병: '丙', 정: '丁', 무: '戊', 기: '己', 경: '庚', 신: '辛', 임: '壬', 계: '癸' };
 const BRANCH = { 자: '子', 축: '丑', 인: '寅', 묘: '卯', 진: '辰', 사: '巳', 오: '午', 미: '未', 신: '申', 유: '酉', 술: '戌', 해: '亥' };
@@ -53,7 +55,7 @@ export function buildSentenceIndex(dicts) {
       if (!entry || typeof entry !== 'object') continue;
       for (const [field, value] of Object.entries(entry)) {
         if (typeof value !== 'string') continue;
-        const parts = [value, ...value.split(/(?<=[.!?])\s+/)].map(core).filter((t) => t.length >= 12);
+        const parts = [value, ...value.split(/(?<=[.!?])\s+/)].map((t) => toHaeyo(core(t))).filter((t) => t.length >= 12);
         for (const text of new Set(parts)) out.push({ text, file, key, field });
       }
     }
@@ -67,7 +69,7 @@ export function buildSentenceIndex(dicts) {
  * @returns {Array<{file, key, field, text, label}>}
  */
 export function traceSources(snippet, index) {
-  const s = norm(snippet);
+  const s = toHaeyo(norm(snippet));
   if (!s) return [];
   const found = [];
   const seen = new Set();

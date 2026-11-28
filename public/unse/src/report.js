@@ -77,7 +77,7 @@ const JARGON = new RegExp([
   '숙요', '구성학', '기문', '육임', '태을', '베딕', '자미두수', '점성술', '카발라', '수비학', '마하보테', '토정',
   '라이프 패스', '개인년', '삼방', '공궁', '좌보', '우필', '문창', '문곡', '천동', '천기', '태음', '세차',
   '찬드라', '수르야', '득표', '표\\)', '오행', '사주', '자미', '천부', '별이 \\d', '별들', '한 곳에서만', '이 궁',
-  '못의 자리', '이자 [가-힣]+입니다', '제\\d효', '초효',
+  '못의 자리', '이자 [가-힣]+(입니다|이에요|예요)', '제\\d효', '초효',
   // 정의만 하는 문장 — "처음 만난 사람이 보는 얼굴입니다" 같은 것은 제목과 겹친다
   '^처음 만난 사람이 보는 얼굴', '^평생 되어 가려는 방향', '^태양이 속이라면',
   // 궁합 쪽 용어: 별자리 각도·지지 관계·인도 궁합 항목·생명나무
@@ -121,12 +121,12 @@ function plain(text) {
   return out.join(' ')
     // 번역투 다듬기: "~한 결입니다" → "~한 편입니다", "~하는 자리입니다" → "~하는 편입니다"
     // 흐리는 말("~편입니다")보다 단정하는 말로(사용자 요청) — 성질을 말하는 "결"은 사람·성향으로
-    .replace(/결입니다/g, '사람입니다').replace(/결이에요/g, '사람이에요').replace(/결(이라|이고)/g, '성향$1')
-    .replace(/([가-힣]+[는은운한]) 자리입니다/g, '$1 편입니다')
+    .replace(/결입니다/g, '사람이에요').replace(/결이에요/g, '사람이에요').replace(/결(이라|이고)/g, '성향$1')
+    .replace(/([가-힣]+[는은운한]) 자리(입니다|예요)/g, '$1 편이에요')
     .replace(/되는 자리는/g, '되는 경우는')
     .replace(/자녀 자리는 열리는 쪽/g, '자녀 인연이 넉넉한 쪽')
     .replace(/자녀 자리는 눌리는 쪽/g, '자녀 인연이 적은 쪽')
-    .replace(/(^|\s)([목화토금수])(이|가) (강|약)합니다/g, (m, sp, e, _j, w) => `${sp}${ELEM[e]} 기운이 ${w}합니다`)
+    .replace(/(^|\s)([목화토금수])(이|가) (강|약)(?:합니다|해요)/g, (m, sp, e, _j, w) => `${sp}${ELEM[e]} 기운이 ${w}해요`)
     .replace(/약한 ([목화토금수])(를|을)/g, (m, e) => `약한 ${ELEM[e]} 기운을`)
     .trim();
 }
@@ -196,9 +196,9 @@ function timingOf(r, domain, span = 10) {
   if (domain === '결혼' && isMarried(r)) {
     const past = pastWindows(r, '결혼').map((w) => selectedSpan(r, w));
     if (!past.length) {
-      return '<p class="rp-t rp-when">이미 결혼하셨다고 입력하셔서 앞으로의 결혼 시기는 따로 짚지 않았습니다. 위 풀이는 배우자와의 관계를 읽는 데 참고하세요.</p>';
+      return '<p class="rp-t rp-when">이미 결혼하셨다고 입력하셔서 앞으로의 결혼 시기는 따로 짚지 않았어요. 위 풀이는 배우자와의 관계를 읽는 데 참고하세요.</p>';
     }
-    const rest = past.length > 1 ? `가장 높았고, 그다음은 ${esc(past.slice(1).join(', '))}입니다` : '가장 높았습니다';
+    const rest = past.length > 1 ? `가장 높았고, 그다음은 ${esc(j(past.slice(1).join(', '), '이에요'))}` : '가장 높았어요';
     return `<p class="rp-t rp-when">지나온 때 중 결혼·인연 신호는 <strong>${esc(past[0])}</strong>에 ${rest}. 실제로 결혼하신 때와 견주어 보세요.</p>`;
   }
   const policy = reportTimingPolicy(domain);
@@ -212,11 +212,11 @@ function timingOf(r, domain, span = 10) {
   const windows = selectedWindows(r, domain, span);
   const spans = windows.map((w) => selectedSpan(r, w));
   if (!spans.length) return '';
-  const rest = spans.length > 1 ? `가장 높고, 그다음은 ${esc(spans.slice(1).join(', '))}입니다` : '가장 높습니다';
+  const rest = spans.length > 1 ? `가장 높고, 그다음은 ${esc(j(spans.slice(1).join(', '), '이에요'))}` : '가장 높아요';
   // 결혼·자녀는 지나온 신호도 함께 — 실제로 겪은 때와 견주어 보면 앞의 신호를 읽기 쉽다
   const past = PAST_DOMAINS.has(domain) && policy.scope !== 'prior'
     ? pastWindows(r, domain, 2).map((w) => selectedSpan(r, w)) : [];
-  const pastLine = past.length ? ` 지나온 때 중에서는 ${esc(past.join(', '))}에 신호가 높았습니다.` : '';
+  const pastLine = past.length ? ` 지나온 때 중에서는 ${esc(past.join(', '))}에 신호가 높았어요.` : '';
   return `<p class="rp-t rp-when">${esc(label)} 신호는 <strong>${esc(spans[0])}</strong>에 ${rest}.${pastLine}</p>`;
 }
 
@@ -297,11 +297,11 @@ function careerLife(v, r) {
     const leads = focus.name === '조직을 이끌고 관리하는 일';
     style = own - org >= 2
       ? (leads
-        ? '남이 짠 틀을 따르기보다 내가 판을 짤 때 힘이 나는 편입니다. 조직 안에서도 지시를 받는 자리보다 책임자·리더처럼 결정권이 있는 자리가 맞습니다.'
-        : '조직의 틀보다 내 방식대로 일할 때 힘이 나는 편입니다. 프리랜서·창업·전문직처럼 재량이 큰 자리가 맞고, 조직에 있다면 내 이름으로 맡는 일을 늘려 가세요.')
+        ? '남이 짠 틀을 따르기보다 내가 판을 짤 때 힘이 나는 편이에요. 조직 안에서도 지시를 받는 자리보다 책임자·리더처럼 결정권이 있는 자리가 맞아요.'
+        : '조직의 틀보다 내 방식대로 일할 때 힘이 나는 편이에요. 프리랜서·창업·전문직처럼 재량이 큰 자리가 맞고, 조직에 있다면 내 이름으로 맡는 일을 늘려 가세요.')
       : org - own >= 2
-        ? '정해진 틀과 역할이 있는 조직에서 힘을 내는 편입니다. 혼자 판을 벌이기보다 조직 안에서 자리와 책임을 키워 가는 쪽이 맞습니다.'
-        : '조직 안에서 일하면서도 나만의 전문 영역을 하나 갖는 방식이 맞습니다. 회사 일과 내 이름으로 하는 일을 함께 키워 가세요.';
+        ? '정해진 틀과 역할이 있는 조직에서 힘을 내는 편이에요. 혼자 판을 벌이기보다 조직 안에서 자리와 책임을 키워 가는 쪽이 맞아요.'
+        : '조직 안에서 일하면서도 나만의 전문 영역을 하나 갖는 방식이 맞아요. 회사 일과 내 이름으로 하는 일을 함께 키워 가세요.';
   } catch { /* */ }
   // 맨 위 '일할 때의 나'가 쓴 문장은 건너뛰고 그다음 문장을
   const shownWork = new Set(strongField(es, 'w', 3, (t) => !FIELD_FIT.test(t)));
@@ -313,7 +313,7 @@ function careerLife(v, r) {
     const lim = decadeLimits(r.input, buildBoard(r.input));
     const cur = lim.find((d) => r.input.currentYear >= d.fromYear && r.input.currentYear <= d.toYear);
     const nxt = cur ? lim.find((d) => d.fromYear > cur.toYear) : null;
-    if (nxt && AREA[nxt.palaceOfNatal]) nextArea = `${nxt.fromAge}~${nxt.toAge}세(${nxt.fromYear}~${nxt.toYear}년)에는 '${AREA[nxt.palaceOfNatal]}' 쪽이 삶의 앞으로 나옵니다.`;
+    if (nxt && AREA[nxt.palaceOfNatal]) nextArea = `${nxt.fromAge}~${nxt.toAge}세(${nxt.fromYear}~${nxt.toYear}년)에는 '${AREA[nxt.palaceOfNatal]}' 쪽이 삶의 앞으로 나와요.`;
   } catch { /* */ }
   const ahead = [...evOf('직업').map((e) => `${e.when} — ${e.title}. ${e.what}`), nextArea].filter(Boolean).join(' ');
 
@@ -328,10 +328,10 @@ function careerLife(v, r) {
   const moneyLines = [...pick('m', 6), ...(money ? [money.h, money.g] : [])];
   const lean = moneyLines.filter((x) => SAVE.test(x)).length - moneyLines.filter((x) => GROW.test(x)).length;
   const keep = lean > 0
-    ? '모으고 지키는 힘이 강합니다. 저축은 잘 되니, 집·연금처럼 오래 묵히는 자산으로 불리는 계획을 하나 정해 두면 재산이 커집니다.'
+    ? '모으고 지키는 힘이 강해요. 저축은 잘 되니, 집·연금처럼 오래 묵히는 자산으로 불리는 계획을 하나 정해 두면 재산이 커져요.'
     : lean < 0
-      ? '벌고 불리는 쪽에 강합니다. 수입이 들어오는 날 일정 몫을 자동으로 떼어 두는 장치를 만들어야 재산이 남습니다.'
-      : '돈 성향이 한쪽으로 치우치지 않습니다. 매달 같은 날 들어오고 나간 돈을 한 번 점검하는 습관이 재산을 쌓는 가장 확실한 방법입니다.';
+      ? '벌고 불리는 쪽에 강해요. 수입이 들어오는 날 일정 몫을 자동으로 떼어 두는 장치를 만들어야 재산이 남아요.'
+      : '돈 성향이 한쪽으로 치우치지 않아요. 매달 같은 날 들어오고 나간 돈을 한 번 점검하는 습관이 재산을 쌓는 가장 확실한 방법이에요.';
   const spend = pick('m', 2, (t) => !EARN.test(t) && !IMPERATIVE.test(t), 2).join(' ');
   const bigMoney = evOf('재물').map((e) => `${e.when} — ${e.title}. ${e.what} ${e.prep}`).join(' ');
   const careful = [focus.workFits ? work?.c : '', money?.c, ...pick('m', 1, (t) => IMPERATIVE.test(t))].filter(Boolean).join(' ');
@@ -351,11 +351,11 @@ function careerLife(v, r) {
  */
 // 증상("붓는다·뻐근해진다")은 예고하지 않는다 — AI 대화 지침과 같게, 전통적으로 이어 보는 자리만 단정한다
 const ELEM_BODY = {
-  목: '간·눈·근육과 힘줄을 먼저 챙길 자리로 봅니다.',
-  화: '심장·혈관과 잠을 먼저 챙길 자리로 봅니다.',
-  토: '위장과 소화를 먼저 챙길 자리로 봅니다.',
-  금: '폐·호흡기와 피부를 먼저 챙길 자리로 봅니다.',
-  수: '신장·방광과 허리·뼈를 먼저 챙길 자리로 봅니다.',
+  목: '간·눈·근육과 힘줄을 먼저 챙길 자리로 봐요.',
+  화: '심장·혈관과 잠을 먼저 챙길 자리로 봐요.',
+  토: '위장과 소화를 먼저 챙길 자리로 봐요.',
+  금: '폐·호흡기와 피부를 먼저 챙길 자리로 봐요.',
+  수: '신장·방광과 허리·뼈를 먼저 챙길 자리로 봐요.',
 };
 export const ELEM_PART = { 목: '간·눈·근육', 화: '심장·혈관', 토: '위장·소화', 금: '폐·호흡기·피부', 수: '신장·허리' };
 function healthChapter(r) {
@@ -375,7 +375,7 @@ function healthChapter(r) {
   return sub('', '타고난 몸의 결', para(body))
     + sub('', '챙기면 좋은 생활 습관', para(ELEM_FILL[weak].how))
     + sub('', '몸을 챙겨야 할 때', para(events.map((e) => `${e.when} — ${e.what} ${e.prep.split(' 이 명반에서')[0]}`).join(' ')))
-    + para('전통 해석을 생활 관리로 옮긴 것입니다. 몸에 이상이 느껴지면 진료를 먼저 받으세요.');
+    + para('전통 해석을 생활 관리로 옮긴 거예요. 몸에 이상이 느껴지면 진료를 먼저 받으세요.');
 }
 
 /* ── 2. 사랑과 가족 ─────────────────────────────────────── */
@@ -417,8 +417,8 @@ function palaceLine(r, palace, who) {
   let nat = null;
   try { nat = natureOf(palaceStars(r.input, palace), who); } catch { /* */ }
   if (!nat?.traits?.length) return '';
-  return para(`${j(who, '과')}의 관계에서는 ${nat.traits.slice(0, 4).join(', ')} 같은 모습이 두드러집니다.`)
-    + (nat.risk?.[0] ? para(`부딪치는 지점은 ${nat.risk[0].replace(/다$/, '다는 것')}입니다.`) : '');
+  return para(`${j(who, '과')}의 관계에서는 ${nat.traits.slice(0, 4).join(', ')} 같은 모습이 두드러져요.`)
+    + (nat.risk?.[0] ? para(`부딪치는 지점은 ${nat.risk[0].replace(/다$/, '다는 거')}예요.`) : '');
 }
 
 /** 자미 부처궁·자녀궁 사전 — 어떤 인연인지 · 잘 되는 것 · 조심할 것 */
@@ -453,25 +453,25 @@ function relations(v, r) {
    예전에는 모든 사람에게 같은 여섯 줄을 보였다(피드백: "다 똑같이 나온다").
    타고난 십신 구성에서 가장 강한 쪽·가장 빈 쪽, 지금 대운의 십신으로 고른다. */
 export const STRONG_RULE = {
-  비겁: '내 방식이 강한 만큼, 큰 결정 전에는 반대 의견을 한 사람에게 꼭 들어 봅니다.',
-  식상: '아이디어를 늘리기보다 하나를 끝까지 완성해 밖에 내놓습니다.',
-  재성: '일을 벌이는 속도보다 정리하는 속도를 먼저 맞춥니다. 새 일을 하나 받으면 기존 일 하나를 닫습니다.',
-  관성: '책임을 다 떠안지 말고, 맡을 일과 거절할 일의 기준을 미리 정해 둡니다.',
-  인성: '배우고 준비하는 기간에 기한을 두고, 정한 날이 오면 부족해도 실행합니다.',
+  비겁: '내 방식이 강한 만큼, 큰 결정 전에는 반대 의견을 한 사람에게 꼭 들어 봐요.',
+  식상: '아이디어를 늘리기보다 하나를 끝까지 완성해 밖에 내놓아요.',
+  재성: '일을 벌이는 속도보다 정리하는 속도를 먼저 맞춰요. 새 일을 하나 받으면 기존 일 하나를 닫아요.',
+  관성: '책임을 다 떠안지 말고, 맡을 일과 거절할 일의 기준을 미리 정해 둬요.',
+  인성: '배우고 준비하는 기간에 기한을 두고, 정한 날이 오면 부족해도 실행해요.',
 };
 const EMPTY_RULE = {
-  비겁: '혼자 버티지 말고 같은 편이 되어 줄 사람을 일부러 곁에 둡니다.',
-  식상: '생각을 결과물로 꺼내는 연습을 합니다. 작게라도 정기적으로 밖에 보여 줍니다.',
-  재성: '돈 흐름을 감으로 두지 말고 숫자로 적어 둡니다. 한 달에 한 번은 들어오고 나간 돈을 확인합니다.',
-  관성: '스스로 마감과 규칙을 정해 두어야 흐트러지지 않습니다.',
-  인성: '실전으로 배우는 만큼, 배운 것을 기록으로 남겨 쌓습니다.',
+  비겁: '혼자 버티지 말고 같은 편이 되어 줄 사람을 일부러 곁에 둬요.',
+  식상: '생각을 결과물로 꺼내는 연습을 해요. 작게라도 정기적으로 밖에 보여 줘요.',
+  재성: '돈 흐름을 감으로 두지 말고 숫자로 적어 둬요. 한 달에 한 번은 들어오고 나간 돈을 확인해요.',
+  관성: '스스로 마감과 규칙을 정해 두어야 흐트러지지 않아요.',
+  인성: '실전으로 배우는 만큼, 배운 것을 기록으로 남겨 쌓아요.',
 };
 const SEASON_RULE = {
-  비겁: '지금 시기에는 동업·공동 투자처럼 몫을 나누는 약속을 반드시 문서로 남깁니다.',
-  식상: '지금 시기에는 말과 결과물이 곧 실력입니다. 만든 것을 꾸준히 공개합니다.',
-  재성: '지금 시기에는 들어오는 만큼 나가기 쉽습니다. 수입의 일정 몫을 먼저 떼어 둡니다.',
-  관성: '지금 시기에는 책임과 평가가 커집니다. 맡은 일의 기준과 기한부터 확인합니다.',
-  인성: '지금 시기에는 자격·공부·문서가 힘이 됩니다. 증빙이 남는 방식으로 쌓습니다.',
+  비겁: '지금 시기에는 동업·공동 투자처럼 몫을 나누는 약속을 반드시 문서로 남겨요.',
+  식상: '지금 시기에는 말과 결과물이 곧 실력이에요. 만든 것을 꾸준히 공개해요.',
+  재성: '지금 시기에는 들어오는 만큼 나가기 쉬워요. 수입의 일정 몫을 먼저 떼어 둬요.',
+  관성: '지금 시기에는 책임과 평가가 커져요. 맡은 일의 기준과 기한부터 확인해요.',
+  인성: '지금 시기에는 자격·공부·문서가 힘이 돼요. 증빙이 남는 방식으로 쌓아요.',
 };
 function personalPrinciples(r) {
   const out = [];
@@ -489,7 +489,7 @@ function personalPrinciples(r) {
   } catch { /* */ }
   try {
     const nat = natureOf(palaceStars(r.input, '명궁'), '나');
-    if (nat?.risk?.[0]) out.unshift(`${nat.risk[0].replace(/다$/, '다')} — 이 버릇이 나오는 순간을 알아차리는 것이 첫 번째 원칙입니다.`);
+    if (nat?.risk?.[0]) out.unshift(`${nat.risk[0].replace(/다$/, '다')} — 이 버릇이 나오는 순간을 알아차리는 것이 첫 번째 원칙이에요.`);
   } catch { /* */ }
   return [...new Set(out.filter(Boolean))];
 }
@@ -520,33 +520,33 @@ const bullets = (...items) => { const x = items.join(''); return x ? `<ul class=
  */
 export const SEASON = {
   비겁: {
-    what: '주변에 비슷한 목표를 가진 사람이 많아지는 시기입니다. 동료·친구·경쟁자와 얽히는 일이 늘고, 내 힘으로 버티고 스스로 결정하는 힘이 커집니다.',
-    good: '마음 맞는 사람과 힘을 합치면 혼자일 때보다 판이 커집니다.',
-    watch: '같은 자리나 같은 돈을 두고 겨루면 사람을 잃기 쉽습니다. 동업·공동 투자는 몫과 역할을 문서로 정해 두세요.',
+    what: '주변에 비슷한 목표를 가진 사람이 많아지는 시기예요. 동료·친구·경쟁자와 얽히는 일이 늘고, 내 힘으로 버티고 스스로 결정하는 힘이 커져요.',
+    good: '마음 맞는 사람과 힘을 합치면 혼자일 때보다 판이 커져요.',
+    watch: '같은 자리나 같은 돈을 두고 겨루면 사람을 잃기 쉬워요. 동업·공동 투자는 몫과 역할을 문서로 정해 두세요.',
     act: '함께할 사람을 고르고 역할을 나누세요',
   },
   식상: {
-    what: '내 재주와 생각을 밖으로 꺼내는 시기입니다. 만든 것·말한 것·쓴 것이 평가를 받고, 이름이 알려지기 쉽습니다.',
-    good: '결과물을 꾸준히 보여줄수록 기회가 따라옵니다.',
-    watch: '말이 앞서면 윗사람이나 조직과 부딪칩니다. 옳은 말도 전하는 순서와 자리를 고르세요.',
+    what: '내 재주와 생각을 밖으로 꺼내는 시기예요. 만든 것·말한 것·쓴 것이 평가를 받고, 이름이 알려지기 쉬워요.',
+    good: '결과물을 꾸준히 보여줄수록 기회가 따라와요.',
+    watch: '말이 앞서면 윗사람이나 조직과 부딪쳐요. 옳은 말도 전하는 순서와 자리를 고르세요.',
     act: '만든 것을 밖에 보여주세요',
   },
   재성: {
-    what: '돈과 현실 조건이 삶의 중심에 오는 시기입니다. 벌 기회가 늘고, 수입 구조나 거래·계약이 바뀌기 쉽습니다.',
-    good: '실제로 손에 남는 돈을 기준으로 움직이면 자산이 쌓입니다.',
-    watch: '들어오는 만큼 나가는 돈도 커집니다. 큰 지출·투자는 한 번에 몰지 말고 나눠서 결정하세요.',
+    what: '돈과 현실 조건이 삶의 중심에 오는 시기예요. 벌 기회가 늘고, 수입 구조나 거래·계약이 바뀌기 쉬워요.',
+    good: '실제로 손에 남는 돈을 기준으로 움직이면 자산이 쌓여요.',
+    watch: '들어오는 만큼 나가는 돈도 커져요. 큰 지출·투자는 한 번에 몰지 말고 나눠서 결정하세요.',
     act: '수입 구조를 하나 더 만드세요',
   },
   관성: {
-    what: '직함·책임·조직 안의 자리가 주제가 되는 시기입니다. 승진·이동·역할 변경처럼 맡는 일이 바뀌기 쉽습니다.',
-    good: '맡은 자리에서 믿음을 쌓으면 그것이 그대로 다음 자리로 이어집니다.',
-    watch: '책임이 커지는 만큼 압박도 커집니다. 성과보다 소진으로 무너지지 않게 쉬는 시간을 일정에 넣으세요.',
+    what: '직함·책임·조직 안의 자리가 주제가 되는 시기예요. 승진·이동·역할 변경처럼 맡는 일이 바뀌기 쉬워요.',
+    good: '맡은 자리에서 믿음을 쌓으면 그것이 그대로 다음 자리로 이어져요.',
+    watch: '책임이 커지는 만큼 압박도 커져요. 성과보다 소진으로 무너지지 않게 쉬는 시간을 일정에 넣으세요.',
     act: '맡은 자리에서 책임의 크기를 키우세요',
   },
   인성: {
-    what: '배우고 자격을 갖추고 기반을 다지는 시기입니다. 공부·자격·문서·집과 관련된 일이 앞으로 나오고, 도와주는 사람이 붙기 쉽습니다.',
-    good: '당장의 성과보다 실력과 자격에 시간을 쓰면 다음 시즌에 크게 돌아옵니다.',
-    watch: '준비만 길어지고 실행이 늦어지기 쉽습니다. 배운 것은 기한을 정해 써먹으세요.',
+    what: '배우고 자격을 갖추고 기반을 다지는 시기예요. 공부·자격·문서·집과 관련된 일이 앞으로 나오고, 도와주는 사람이 붙기 쉬워요.',
+    good: '당장의 성과보다 실력과 자격에 시간을 쓰면 다음 시즌에 크게 돌아와요.',
+    watch: '준비만 길어지고 실행이 늦어지기 쉬워요. 배운 것은 기한을 정해 써먹으세요.',
     act: '자격·공부에 시간을 투자하세요',
   },
 };
@@ -558,23 +558,23 @@ export const SEASON = {
  */
 const HIT_AREA = { year: '집안·윗사람', month: '직장·일', day: '나 자신과 배우자·가까운 사이', hour: '자녀·아랫사람·내 결과물' };
 const HIT_TIP = {
-  육합: (a) => `${a} 쪽에서 협업·계약·새 만남을 시작하기 좋습니다. 함께할 사람을 정하기 좋은 해입니다.`,
-  반합: (a) => `${a} 쪽에서 도움이나 제안이 들어오기 쉽습니다. 조건을 한 번 더 확인하고 잡으세요.`,
-  충: (a) => `${a} 쪽에 자리 변동(이직·이사·역할 변경)이 생기기 쉽습니다. 떠밀려 바뀌기 전에 계획을 세워 두세요.`,
-  삼형: (a) => `${a} 쪽에서 같은 문제로 말이 반복해서 오가기 쉽습니다. 중요한 합의는 문서로 남기세요.`,
-  상형: (a) => `${a} 쪽에서 같은 문제로 말이 반복해서 오가기 쉽습니다. 중요한 합의는 문서로 남기세요.`,
-  자형: (a) => `${a} 일을 혼자 떠안고 지치기 쉽습니다. 나눠 맡기고 도움을 요청하세요.`,
-  해: (a) => `${a} 쪽에서 겉은 조용해도 속으로 서운함이 쌓이기 쉽습니다. 불만은 작을 때 말로 풀어 두세요.`,
-  파: (a) => `${a} 쪽 계획이나 약속이 틀어지기 쉽습니다. 조건을 한 번 더 확인하세요.`,
+  육합: (a) => `${a} 쪽에서 협업·계약·새 만남을 시작하기 좋아요. 함께할 사람을 정하기 좋은 해예요.`,
+  반합: (a) => `${a} 쪽에서 도움이나 제안이 들어오기 쉬워요. 조건을 한 번 더 확인하고 잡으세요.`,
+  충: (a) => `${a} 쪽에 자리 변동(이직·이사·역할 변경)이 생기기 쉬워요. 떠밀려 바뀌기 전에 계획을 세워 두세요.`,
+  삼형: (a) => `${a} 쪽에서 같은 문제로 말이 반복해서 오가기 쉬워요. 중요한 합의는 문서로 남기세요.`,
+  상형: (a) => `${a} 쪽에서 같은 문제로 말이 반복해서 오가기 쉬워요. 중요한 합의는 문서로 남기세요.`,
+  자형: (a) => `${a} 일을 혼자 떠안고 지치기 쉬워요. 나눠 맡기고 도움을 요청하세요.`,
+  해: (a) => `${a} 쪽에서 겉은 조용해도 속으로 서운함이 쌓이기 쉬워요. 불만은 작을 때 말로 풀어 두세요.`,
+  파: (a) => `${a} 쪽 계획이나 약속이 틀어지기 쉬워요. 조건을 한 번 더 확인하세요.`,
 };
 
 /** 약한 기운을 생활에서 채우는 법 — 오행표를 행동으로 옮긴 고정표 */
 export const ELEM_FILL = {
-  목: { name: '나무', means: '시작하고 성장하는 힘', how: '새로운 것을 배우거나 작은 일을 먼저 시작해 보세요. 아침 운동·산책처럼 몸을 깨우는 습관과 장기 계획 세우기가 도움이 됩니다.' },
-  화: { name: '불', means: '표현하고 드러내는 힘', how: '생각을 글이나 말로 밖에 꺼내는 연습을 해 보세요. 사람을 만나는 자리, 햇볕 아래 활동, 결과물을 공개하는 일이 도움이 됩니다.' },
-  토: { name: '흙', means: '중심을 잡고 버티는 힘', how: '규칙적인 생활 리듬을 만들고, 저축처럼 꾸준히 쌓는 일을 하나 정해 두세요. 한 곳에 오래 머무르며 신뢰를 쌓는 것이 도움이 됩니다.' },
-  금: { name: '쇠', means: '결단하고 정리하는 힘', how: '마감과 기준을 먼저 정하고 움직이세요. 주변 정리정돈, 버릴 것 버리기, 할 일 목록 줄이기가 도움이 됩니다.' },
-  수: { name: '물', means: '쉬고 생각하고 유연하게 흘려보내는 힘', how: '잠과 휴식을 일정에 먼저 넣고, 혼자 생각하는 시간을 따로 확보하세요. 독서·기록·물가 산책처럼 속도를 늦추는 습관이 도움이 됩니다.' },
+  목: { name: '나무', means: '시작하고 성장하는 힘', how: '새로운 것을 배우거나 작은 일을 먼저 시작해 보세요. 아침 운동·산책처럼 몸을 깨우는 습관과 장기 계획 세우기가 도움이 돼요.' },
+  화: { name: '불', means: '표현하고 드러내는 힘', how: '생각을 글이나 말로 밖에 꺼내는 연습을 해 보세요. 사람을 만나는 자리, 햇볕 아래 활동, 결과물을 공개하는 일이 도움이 돼요.' },
+  토: { name: '흙', means: '중심을 잡고 버티는 힘', how: '규칙적인 생활 리듬을 만들고, 저축처럼 꾸준히 쌓는 일을 하나 정해 두세요. 한 곳에 오래 머무르며 신뢰를 쌓는 것이 도움이 돼요.' },
+  금: { name: '쇠', means: '결단하고 정리하는 힘', how: '마감과 기준을 먼저 정하고 움직이세요. 주변 정리정돈, 버릴 것 버리기, 할 일 목록 줄이기가 도움이 돼요.' },
+  수: { name: '물', means: '쉬고 생각하고 유연하게 흘려보내는 힘', how: '잠과 휴식을 일정에 먼저 넣고, 혼자 생각하는 시간을 따로 확보하세요. 독서·기록·물가 산책처럼 속도를 늦추는 습관이 도움이 돼요.' },
 };
 export const ELEM_KEYS = ['목', '화', '토', '금', '수'];
 
@@ -606,10 +606,10 @@ function lifeSeasons(r) {
   const check = years.filter((y) => y.hit && !y.hit.good).slice(0, 3);
   return {
     season: info
-      ? `${dae.fromAge}~${dae.toAge}세(${fromYear}~${toYear}년)는 '${GOD_FIELD[group]}'의 라이프 시즌입니다. ${info.what}`
+      ? `${dae.fromAge}~${dae.toAge}세(${fromYear}~${toYear}년)는 '${GOD_FIELD[group]}'의 라이프 시즌이에요. ${info.what}`
       : '',
     seasonTips: info ? [['👍', '이 시즌을 잘 쓰는 법', info.good], ['🧭', '이 시즌에 조심할 점', info.watch]] : [],
-    next: next && nextInfo ? `${next.fromAge}세부터는 '${GOD_FIELD[TEN_GOD_GROUP[next.god]]}'의 시즌으로 넘어갑니다. ${firstOf(nextInfo.what)}` : '',
+    next: next && nextInfo ? `${next.fromAge}세부터는 '${GOD_FIELD[TEN_GOD_GROUP[next.god]]}'의 시즌으로 넘어가요. ${firstOf(nextInfo.what)}` : '',
     act: info?.act ?? '',
     good: good.map((y) => [`${y.year}년 (${ageOf(y.year)}세)`, yearLine(y)]),
     check: check.map((y) => [`${y.year}년 (${ageOf(y.year)}세)`, yearLine(y)]),
@@ -662,10 +662,10 @@ function dictPrinciples(r, shownTexts = []) {
 /* ── 문서 맨 위 — "어떤 사람인가"보다 "앞으로 어디로 가고 무엇을 알고 무엇을 조심할까" ──
    사전 문장을 갈래로 나눠 쓴다. 일할 때 칸에는 "어떤 분야에 맞는가"와 "일할 때 어떤가"가 섞여 있고,
    돈 칸에는 "버는 방향"과 "쓰는 습관"과 "하지 말라는 말"이 섞여 있다(피드백: 수익 스타일에 지출 습관이 나옴). */
-const FIELD_FIT = /맞습니다|맞는 일|분야|어울립니다|일에서/;
-const EARN = /벌|수입|수익|들어오|들어옵|모으|모읍|재산|자산|투자|돈이 됩|돈이 따|부자|불어|늘어/;
+const FIELD_FIT = /맞습니다|맞아요|맞는 일|분야|어울립니다|어울려요|일에서/;
+const EARN = /벌|수입|수익|들어오|들어옵|들어와요|모으|모읍|모아요|재산|자산|투자|돈이 됩|돈이 돼|돈이 따|부자|불어|늘어/;
 const IMPERATIVE = /세요\.?$|마세요|말고|두세요/;
-const DRAWN_TO = /끌리|끌립|원합|원하고|만나|맞는 사람|곁에/;
+const DRAWN_TO = /끌리|끌립|끌려|원합|원해|원하고|만나|맞는 사람|곁에/;
 const lineList = (xs) => (xs.length ? `<ul class="rp-ul">${xs.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
 const h4 = (icon, t) => `<h4 class="rp-h4">${icon} ${esc(t)}</h4>`;
 
@@ -718,7 +718,7 @@ export function togetherTurn(snA, snB) {
   // 두 해까지 넓히면 40쌍 중 33쌍, 한 해까지도 24쌍에 붙어 누구에게나 하는 말이 됐다 — 같은 해에 바뀔 때만
   if (!snA?.next || !snB?.next || snA.next.from !== snB.next.from) return '';
   const a = Math.min(snA.next.from, snB.next.from), b = Math.max(snA.next.from, snB.next.from);
-  return `${a === b ? a : `${a}~${b}`}년 무렵 두 사람의 흐름이 함께 바뀝니다. 사는 곳·일·돈 계획처럼 생활의 큰 틀을 같이 다시 짜기 좋은 때입니다.`;
+  return `${a === b ? a : `${a}~${b}`}년 무렵 두 사람의 흐름이 함께 바뀌어요. 사는 곳·일·돈 계획처럼 생활의 큰 틀을 같이 다시 짜기 좋은 때예요.`;
 }
 
 export function seasonNow(r) {
@@ -927,27 +927,27 @@ export function careerFocus(r) {
  */
 const SEAT_EVENT = {
   day: {
-    충: ['생활의 중심이 크게 바뀌는 일', '배우자·연인과의 관계나 매일의 생활 방식이 크게 흔들리기 쉽습니다. 이사·동거·따로 살기·이직처럼 하루의 틀 자체가 바뀌는 모양으로 나타납니다.', '바뀌는 것을 한꺼번에 몰아 결정하지 말고 하나씩 차례로 정리하세요. 가장 가까운 사람과 먼저 계획을 맞춰 두면 흔들림이 작아집니다.'],
-    형: ['가까운 사이에서 같은 갈등이 되풀이되는 일', '배우자나 가장 가까운 사람과 같은 문제로 거듭 부딪치기 쉽습니다. 크게 터지기보다 오래 끄는 모양입니다.', '반복되는 다툼 주제를 적어 두고 둘만의 규칙으로 정하세요. 참았다가 한 번에 터뜨리지 마세요.'],
-    합: ['새 동반자·협력자가 생기는 일', '삶을 함께할 사람이나 오래 갈 파트너가 생기기 쉽습니다. 연애·결혼뿐 아니라 동업·협업의 형태로도 나타납니다.', '좋은 인연일수록 역할과 약속을 분명히 해 두세요. 들뜬 마음에 큰 결정을 서두르지 마세요.'],
+    충: ['생활의 중심이 크게 바뀌는 일', '배우자·연인과의 관계나 매일의 생활 방식이 크게 흔들리기 쉬워요. 이사·동거·따로 살기·이직처럼 하루의 틀 자체가 바뀌는 모양으로 나타나요.', '바뀌는 것을 한꺼번에 몰아 결정하지 말고 하나씩 차례로 정리하세요. 가장 가까운 사람과 먼저 계획을 맞춰 두면 흔들림이 작아져요.'],
+    형: ['가까운 사이에서 같은 갈등이 되풀이되는 일', '배우자나 가장 가까운 사람과 같은 문제로 거듭 부딪치기 쉬워요. 크게 터지기보다 오래 끄는 모양이에요.', '반복되는 다툼 주제를 적어 두고 둘만의 규칙으로 정하세요. 참았다가 한 번에 터뜨리지 마세요.'],
+    합: ['새 동반자·협력자가 생기는 일', '삶을 함께할 사람이나 오래 갈 파트너가 생기기 쉬워요. 연애·결혼뿐 아니라 동업·협업의 형태로도 나타나요.', '좋은 인연일수록 역할과 약속을 분명히 해 두세요. 들뜬 마음에 큰 결정을 서두르지 마세요.'],
   },
   year: {
-    충: ['집안·윗사람 쪽의 큰 변화', '부모님의 건강이나 거처, 집안의 형편, 또는 직장 윗선이 바뀌는 일이 생기기 쉽습니다. 내가 책임을 나눠 져야 하는 자리에 서게 됩니다.', '부모님과 집안 일을 미리 의논해 두고, 혼자 떠안지 말고 형제·가족과 몫을 나누세요.'],
-    형: ['집안 문제가 오래 끄는 일', '집안이나 윗사람과 얽힌 일이 크게 터지지 않은 채 오래 신경을 씁니다.', '선을 정해 두고, 감정이 아니라 사실과 문서로 정리하세요.'],
-    합: ['윗사람·집안의 도움이 들어오는 일', '부모님이나 윗사람, 오래 알던 사람에게서 도움이나 기회가 들어오기 쉽습니다.', '도움을 받을 때 조건과 기대를 분명히 해 두면 나중에 서운함이 남지 않습니다.'],
+    충: ['집안·윗사람 쪽의 큰 변화', '부모님의 건강이나 거처, 집안의 형편, 또는 직장 윗선이 바뀌는 일이 생기기 쉬워요. 내가 책임을 나눠 져야 하는 자리에 서게 돼요.', '부모님과 집안 일을 미리 의논해 두고, 혼자 떠안지 말고 형제·가족과 몫을 나누세요.'],
+    형: ['집안 문제가 오래 끄는 일', '집안이나 윗사람과 얽힌 일이 크게 터지지 않은 채 오래 신경을 써요.', '선을 정해 두고, 감정이 아니라 사실과 문서로 정리하세요.'],
+    합: ['윗사람·집안의 도움이 들어오는 일', '부모님이나 윗사람, 오래 알던 사람에게서 도움이나 기회가 들어오기 쉬워요.', '도움을 받을 때 조건과 기대를 분명히 해 두면 나중에 서운함이 남지 않아요.'],
   },
   hour: {
-    충: ['자녀·아랫사람이나 내 결과물 쪽의 큰 변화', '자녀의 진학·독립, 함께 일하던 사람의 교체, 오래 붙든 일이나 작품의 정리처럼 내가 키워 온 것이 크게 바뀌기 쉽습니다.', '떠나보낼 것은 정리하고 새로 시작할 것을 고르는 계기로 삼으세요. 붙잡을수록 소모가 큽니다.'],
-    형: ['아랫사람·결과물 쪽에서 같은 문제가 되풀이되는 일', '자녀나 후배, 내가 맡은 일에서 같은 문제가 거듭 생기기 쉽습니다.', '그때그때 넘기지 말고 원인을 한 번 제대로 짚어 고치세요.'],
-    합: ['내가 키운 것이 결실을 맺는 일', '자녀·후배가 자리를 잡거나, 오래 공들인 일이 결과로 돌아오기 쉽습니다.', '결실을 다음 단계로 잇는 계획을 미리 세워 두세요.'],
+    충: ['자녀·아랫사람이나 내 결과물 쪽의 큰 변화', '자녀의 진학·독립, 함께 일하던 사람의 교체, 오래 붙든 일이나 작품의 정리처럼 내가 키워 온 것이 크게 바뀌기 쉬워요.', '떠나보낼 것은 정리하고 새로 시작할 것을 고르는 계기로 삼으세요. 붙잡을수록 소모가 커요.'],
+    형: ['아랫사람·결과물 쪽에서 같은 문제가 되풀이되는 일', '자녀나 후배, 내가 맡은 일에서 같은 문제가 거듭 생기기 쉬워요.', '그때그때 넘기지 말고 원인을 한 번 제대로 짚어 고치세요.'],
+    합: ['내가 키운 것이 결실을 맺는 일', '자녀·후배가 자리를 잡거나, 오래 공들인 일이 결과로 돌아오기 쉬워요.', '결실을 다음 단계로 잇는 계획을 미리 세워 두세요.'],
   },
 };
 const DOMAIN_EVENT = {
   // 변화 신호는 가능성이다 — 지금 조직 안 이동·다른 곳으로 이직·맡은 일의 변화를 나눠 쓰고, 어느 쪽인지 정하지 않는다(진로·이직 해석 규칙 2·7)
-  직업: ['일의 큰 변화', '하던 일의 방향이 바뀔 가능성이 큰 때입니다. 지금 조직 안에서 자리나 부서가 바뀔 수도, 다른 곳으로 옮길 수도, 같은 자리에서 맡는 일이 바뀔 수도 있습니다.', '남는 쪽과 옮기는 쪽을 연봉·조직의 안정성·일이 맞는지·성장할 수 있는지로 함께 견줘 두세요. 지금 눈앞의 좋은 기회를 뒷날의 운 때문에 미룰 필요는 없습니다.'],
-  재물: ['목돈이 움직이는 일', '큰돈이 들어오거나, 집·투자·사업처럼 큰돈을 쓰는 결정이 생기기 쉽습니다.', '들어온 돈의 일부는 먼저 떼어 두고, 큰 지출은 한 번에 몰지 말고 나눠 결정하세요.'],
-  이사: ['사는 곳을 옮기는 일', '이사·이주처럼 생활의 근거지가 바뀌기 쉽습니다.', '옮길 곳의 일·가족 사정을 함께 따져 미리 후보를 좁혀 두세요.'],
-  건강: ['몸을 챙겨야 하는 일', '몸에 신호가 오거나 치료·관리가 필요한 일이 생기기 쉽습니다.', '그 무렵에는 검진을 미루지 말고 일정과 잠을 먼저 챙기세요.'],
+  직업: ['일의 큰 변화', '하던 일의 방향이 바뀔 가능성이 큰 때예요. 지금 조직 안에서 자리나 부서가 바뀔 수도, 다른 곳으로 옮길 수도, 같은 자리에서 맡는 일이 바뀔 수도 있어요.', '남는 쪽과 옮기는 쪽을 연봉·조직의 안정성·일이 맞는지·성장할 수 있는지로 함께 견줘 두세요. 지금 눈앞의 좋은 기회를 뒷날의 운 때문에 미룰 필요는 없어요.'],
+  재물: ['목돈이 움직이는 일', '큰돈이 들어오거나, 집·투자·사업처럼 큰돈을 쓰는 결정이 생기기 쉬워요.', '들어온 돈의 일부는 먼저 떼어 두고, 큰 지출은 한 번에 몰지 말고 나눠 결정하세요.'],
+  이사: ['사는 곳을 옮기는 일', '이사·이주처럼 생활의 근거지가 바뀌기 쉬워요.', '옮길 곳의 일·가족 사정을 함께 따져 미리 후보를 좁혀 두세요.'],
+  건강: ['몸을 챙겨야 하는 일', '몸에 신호가 오거나 치료·관리가 필요한 일이 생기기 쉬워요.', '그 무렵에는 검진을 미루지 말고 일정과 잠을 먼저 챙기세요.'],
 };
 function lifeEvents(r) {
   return lifeEventItems(r).map((it) =>
@@ -1041,7 +1041,7 @@ function lifeEventItemsRaw(r) {
   const weak = weakKey ? ELEM_FILL[weakKey] : null;
   for (const it of items) {
     if (it.domain === '직업' && roles.jobs.length) {
-      it.prep += ` 일을 바꾼다면 ${roles.source ? `${roles.source}로 본 ` : ''}기질에는 ${roles.jobs.slice(0, 2).join('·')} 쪽이 맞습니다.`;
+      it.prep += ` 일을 바꾼다면 ${roles.source ? `${roles.source}로 본 ` : ''}기질에는 ${roles.jobs.slice(0, 2).join('·')} 쪽이 맞아요.`;
     }
     if (it.domain === '재물' && earn) it.what += ` 이 명반은 ${earn}`;
     if (it.domain === '건강' && weak) it.prep += ` 이 명반에서 가장 옅은 것은 ${weak.name} 기운(${weak.means})이라, ${weak.how}`;
@@ -1108,7 +1108,7 @@ export function pairEventItems(rA, rB, A, B, { withLife = true, married = false 
     // 두 사람이 각각 어느 쪽으로 넘어가는지 — 이것이 쌍마다 갈린다
     const headOf = (sn) => String(sn.next.e.h).split(/(?<=[.])\s/)[0].replace(/[.]$/, '');
     items.push({ y, when: together.match(/^[\d~]+년/)?.[0] ?? '', title: '두 사람의 흐름이 함께 바뀌는 때',
-      what: `${A}님은 '${headOf(snA)}'로, ${B}님은 '${headOf(snB)}'로 비슷한 무렵에 넘어갑니다. 둘 다 생활의 틀이 바뀌는 때라 같이 움직이기 좋은 만큼 서로의 변화에 흔들리기도 쉽습니다.`,
+      what: `${A}님은 '${headOf(snA)}'로, ${B}님은 '${headOf(snB)}'로 비슷한 무렵에 넘어가요. 둘 다 생활의 틀이 바뀌는 때라 같이 움직이기 좋은 만큼 서로의 변화에 흔들리기도 쉬워요.`,
       prep: '사는 곳·일·돈 계획처럼 큰 틀을 이때 함께 다시 짜고, 각자 바라는 다음 10년을 미리 이야기해 두세요.' });
   }
   items.sort((a, b) => a.y - b.y);
@@ -1177,39 +1177,39 @@ export function bookNeeds(r, d = futureDigest(r), f = null) {
   try {
     const dae = currentDaeun(computeDaeun(r.chart, r.input.isMale, r.input.jdUT), r.input.elapsedYears ?? r.input.age);
     const s = dae ? SEASON_BOOK[TEN_GOD_GROUP[dae.god]] : null;
-    if (s) add(s[0], `지금은 ${s[1]} ${j(BOOK_LABEL[s[0]], '을')} 다룬 책이 힘이 됩니다.`);
+    if (s) add(s[0], `지금은 ${s[1]} ${j(BOOK_LABEL[s[0]], '을')} 다룬 책이 힘이 돼요.`);
   } catch { /* */ }
   try {
     const god = f?.month ? periodFlow(r, f.month, 'month')?.god : null;
     const m = god ? MONTH_BOOK[god] : null;
-    if (m) add(m[0], `이번 달은 ${m[1]} 이달에 읽기 좋은 ${BOOK_LABEL[m[0]]} 책입니다.`);
+    if (m) add(m[0], `이번 달은 ${m[1]} 이달에 읽기 좋은 ${BOOK_LABEL[m[0]]} 책이에요.`);
   } catch { /* */ }
   const weak = () => {
     try {
       const c = elementDistribution(r.chart.pillars).count;
       const w = WEAK_BOOK[ELEM_KEYS[[0, 1, 2, 3, 4].reduce((x, i) => (c[i] < c[x] ? i : x), 0)]];
-      if (w) add(w[0], `${w[1]}, 이 힘을 길러 주는 ${BOOK_LABEL[w[0]]} 책을 권합니다.`);
+      if (w) add(w[0], `${w[1]}, 이 힘을 길러 주는 ${BOOK_LABEL[w[0]]} 책을 권해요.`);
     } catch { /* */ }
   };
   const habit = () => {
     for (const t of d?.caution?.careful ?? []) {
       const hit = CAUTION_BOOK.find(([re, theme]) => re.test(t) && !out.some((x) => x.theme === theme));
-      if (hit) { add(hit[1], `'${t.split(/(?<=[.])\s/)[0].replace(/[.]$/, '')}' — 이 버릇을 다루는 데 도움이 되는 책입니다.`); break; }
+      if (hit) { add(hit[1], `'${t.split(/(?<=[.])\s/)[0].replace(/[.]$/, '')}' — 이 버릇을 다루는 데 도움이 되는 책이에요.`); break; }
     }
   };
   // 늘 필요한 것은 달마다 번갈아 — 홀수 달은 옅은 기운, 짝수 달은 조심할 버릇(못 채우면 다른 쪽)
   if ((f?.today?.m ?? 1) % 2) { weak(); habit(); } else { habit(); weak(); }
-  add('CAREER', '잘 맞는 일 쪽으로 나아갈 때 길잡이가 되는 책입니다.');
+  add('CAREER', '잘 맞는 일 쪽으로 나아갈 때 길잡이가 되는 책이에요.');
   return out.slice(0, 3);
 }
 
 /** 두 사람에게 필요한 책 주제 — 연애·결혼은 늘, 부딪치는 점·돈·아이가 있으면 그것을 */
 function pairBookNeeds({ married, clash, money, rec }) {
-  const out = [{ theme: 'LOVE', reason: married ? '부부로 오래 가는 법을 함께 이야기해 볼 수 있는 책입니다.' : '두 사람의 관계를 함께 들여다볼 수 있는 책입니다.' }];
-  if (clash.length) out.push({ theme: 'RELATION', reason: '두 사람의 결이 엇갈리는 지점이 있어, 말하고 듣는 법을 다룬 책이 도움이 됩니다.' });
-  if (money.clash.length) out.push({ theme: 'MONEY', reason: '돈 앞에서 두 사람의 생각이 갈려, 함께 읽고 기준을 맞추기 좋은 책입니다.' });
-  if ((rec?.score ?? 0) >= 1 || married) out.push({ theme: 'PARENTING', reason: '아이와 가족에 대해 두 사람이 같은 그림을 그려 보는 데 도움이 되는 책입니다.' });
-  if (out.length < 3) out.push({ theme: 'WISDOM', reason: '함께 읽고 서로의 생각을 나눠 보기 좋은 책입니다.' });
+  const out = [{ theme: 'LOVE', reason: married ? '부부로 오래 가는 법을 함께 이야기해 볼 수 있는 책이에요.' : '두 사람의 관계를 함께 들여다볼 수 있는 책이에요.' }];
+  if (clash.length) out.push({ theme: 'RELATION', reason: '두 사람의 결이 엇갈리는 지점이 있어, 말하고 듣는 법을 다룬 책이 도움이 돼요.' });
+  if (money.clash.length) out.push({ theme: 'MONEY', reason: '돈 앞에서 두 사람의 생각이 갈려, 함께 읽고 기준을 맞추기 좋은 책이에요.' });
+  if ((rec?.score ?? 0) >= 1 || married) out.push({ theme: 'PARENTING', reason: '아이와 가족에 대해 두 사람이 같은 그림을 그려 보는 데 도움이 되는 책이에요.' });
+  if (out.length < 3) out.push({ theme: 'WISDOM', reason: '함께 읽고 서로의 생각을 나눠 보기 좋은 책이에요.' });
   return out.slice(0, 3);
 }
 
@@ -1327,16 +1327,16 @@ function yearLineOf(x) {
     if (!m) return x.text;
     const where = PALACE_SCENE[m[1]] ? `${PALACE_SCENE[m[1]]} 쪽` : '';
     const main = m[2].split('·').filter((st) => STAR_NATURE[st]);
-    if (!main.length) return `올해의 기운이 ${where}에 떨어집니다. 그 자리가 비어 있어 큰 사건 없이 지나가기 쉬운 해예요.`;
+    if (!main.length) return `올해의 기운이 ${where}에 떨어져요. 그 자리가 비어 있어 큰 사건 없이 지나가기 쉬운 해예요.`;
     const n = STAR_NATURE[main[0]];
-    return `올해의 기운이 ${where}에 떨어집니다. 그 자리에 든 별은 ${n.nature.replace(/결$/, '성질')}이라, 올해는 ${n.toward} 일이 앞으로 나오기 쉬워요. 다만 ${n.risk}는 점을 조심하세요.`;
+    return `올해의 기운이 ${where}에 떨어져요. 그 자리에 든 별은 ${n.nature.replace(/결$/, '성질')}이라, 올해는 ${n.toward} 일이 앞으로 나오기 쉬워요. 다만 ${n.risk}는 점을 조심하세요.`;
   }
   if (x.name === '베딕') {
     const m = /^(\S+) 다샤 · 타라 (.+)$/.exec(x.headline ?? '');
     if (!m) return x.text;
     const theme = DASHA_THEME[m[1]];
     return `인도식으로 보면 지금은 ${theme ? `${j(theme, '이')} 앞으로 나오는` : '한'} 큰 운 안에 있어요.` +
-      (TARA_PLAIN[m[2]] ? ` 요즘 달의 흐름은 '${TARA_PLAIN[m[2]]}'에 해당합니다.` : '');
+      (TARA_PLAIN[m[2]] ? ` 요즘 달의 흐름은 '${TARA_PLAIN[m[2]]}'에 해당해요.` : '');
   }
   if (x.name === '점성술' && !/[一-鿿°]|하우스/.test(x.headline ?? '')) return `${x.headline} — ${x.text}`;
   return x.text;
@@ -1482,12 +1482,12 @@ export function renderReport(form, r, f, v, { memo = null } = {}) {
       <header class="rp-cover">
         <p class="rp-kicker">인생 데이터 분석 · ${esc(today)}</p>
         <h2 class="rp-title" id="rp-title"><span aria-hidden="true">🔮</span> ${esc(name ? `${name}님의` : '나의')} 인생 데이터 분석 리포트</h2>
-        <p class="rp-lead">열다섯 가지 동양·서양 점술이 함께 가리키는 것을 나만을 위한 결과지로 정리했습니다.</p>
+        <p class="rp-lead">열다섯 가지 동양·서양 점술이 함께 가리키는 것을 나만을 위한 결과지로 정리했어요.</p>
       </header>
       ${lifeReport(form, r, f, memo)}
       <h3 class="rp-more">더 자세히 보기</h3>
       <div class="rp-chs">${chapters}</div>
-      <p class="rp-note">여러 점술의 해석을 모은 기록이며 과학적으로 검증된 예측이 아닙니다.
+      <p class="rp-note">여러 점술의 해석을 모은 기록이며 과학적으로 검증된 예측이 아니에요.
         이직·투자·건강·관계 결정에서는 현실 조건과 객관적 자료를 우선해 주세요.</p>
     </section>`;
 }
@@ -1545,10 +1545,10 @@ function kidsAdvice(rA, rB, sharedEvent) {
   const band = kb?.sd > 0
     ? (() => { const z = (score - kb.mean) / kb.sd; return z >= 1 ? 3 : z >= 0 ? 1 : z > -1 ? 0 : -1; })()
     : score >= 3 ? 3 : score >= 1 ? 1 : score === 0 ? 0 : -1;
-  if (band === 3) return { score, whether: '아이가 두 사람을 더 단단하게 묶어 주는 궁합입니다. 아이를 낳으면 관계에 힘이 되는 쪽입니다.', count: '둘 이상도 두 사람이 잘 감당하는 궁합입니다. 아이가 늘수록 집안에 활기가 돕니다.' };
-  if (band === 1) return { score, whether: '아이가 관계에 힘이 되는 궁합입니다. 낳으면 두 사람이 한 팀으로 움직이게 됩니다.', count: '한두 명이 잘 맞습니다. 그 이상이면 두 사람의 시간과 여유가 먼저 줄어듭니다.' };
-  if (band === 0) return { score, whether: '아이가 있어도 없어도 관계의 무게가 크게 달라지지 않는 궁합입니다. 두 사람이 원하는 삶을 기준으로 정해도 됩니다.', count: '낳는다면 한 명에게 정성을 모으는 쪽이 두 사람에게 편합니다.' };
-  return { score, whether: '두 사람만의 시간이 먼저 단단해야 하는 궁합입니다. 아이는 서두르지 말고 둘의 생활이 자리 잡은 뒤에 생각하는 편이 좋습니다.', count: '낳는다면 한 명이 잘 맞습니다. 두 사람의 여유를 지키는 것이 아이에게도 좋습니다.' };
+  if (band === 3) return { score, whether: '아이가 두 사람을 더 단단하게 묶어 주는 궁합이에요. 아이를 낳으면 관계에 힘이 되는 쪽이에요.', count: '둘 이상도 두 사람이 잘 감당하는 궁합이에요. 아이가 늘수록 집안에 활기가 돌아요.' };
+  if (band === 1) return { score, whether: '아이가 관계에 힘이 되는 궁합이에요. 낳으면 두 사람이 한 팀으로 움직이게 돼요.', count: '한두 명이 잘 맞아요. 그 이상이면 두 사람의 시간과 여유가 먼저 줄어들어요.' };
+  if (band === 0) return { score, whether: '아이가 있어도 없어도 관계의 무게가 크게 달라지지 않는 궁합이에요. 두 사람이 원하는 삶을 기준으로 정해도 돼요.', count: '낳는다면 한 명에게 정성을 모으는 쪽이 두 사람에게 편해요.' };
+  return { score, whether: '두 사람만의 시간이 먼저 단단해야 하는 궁합이에요. 아이는 서두르지 말고 둘의 생활이 자리 잡은 뒤에 생각하는 편이 좋아요.', count: '낳는다면 한 명이 잘 맞아요. 두 사람의 여유를 지키는 것이 아이에게도 좋아요.' };
 }
 
 const SEAT_GOOD = new Set(['육합', '반합', '같음']);
@@ -1578,29 +1578,29 @@ export function pairLoveDigest(rA, rB, A, B, v, { married = false } = {}) {
   const tilt = love - wed - (PAIR_REPORT_BASELINE.lean?.mean ?? 0);
   const verdict = tilt >= 2
     ? { kind: '연애', text: married
-      ? '설렘과 대화가 강한 부부입니다. 마음은 잘 통하니, 생활·돈·역할은 의식적으로 맞춰 가면 훨씬 편해집니다.'
-      : '연애할 때 더 잘 맞는 궁합입니다. 끌림과 대화는 잘 통하지만, 같이 사는 일(생활·돈·역할)은 미리 맞춰 가야 합니다.' }
+      ? '설렘과 대화가 강한 부부예요. 마음은 잘 통하니, 생활·돈·역할은 의식적으로 맞춰 가면 훨씬 편해져요.'
+      : '연애할 때 더 잘 맞는 궁합이에요. 끌림과 대화는 잘 통하지만, 같이 사는 일(생활·돈·역할)은 미리 맞춰 가야 해요.' }
     : tilt <= -2
       ? { kind: '결혼', text: married
-        ? '같이 살수록 손발이 맞는 부부입니다. 생활은 잘 굴러가니, 둘만의 대화와 설렘을 일부러 챙겨 주세요.'
-        : '결혼해서 더 잘 맞는 궁합입니다. 처음의 설렘보다 같이 살수록 손발이 맞는 관계입니다.' }
+        ? '같이 살수록 손발이 맞는 부부예요. 생활은 잘 굴러가니, 둘만의 대화와 설렘을 일부러 챙겨 주세요.'
+        : '결혼해서 더 잘 맞는 궁합이에요. 처음의 설렘보다 같이 살수록 손발이 맞는 관계예요.' }
       : { kind: '둘 다', text: married
-        ? '설렘과 생활이 비슷한 무게로 가는 부부입니다. 어느 한쪽에 기울지 않아 오래 균형을 지키기 좋습니다.'
-        : '연애와 결혼 어느 한쪽에 기울지 않는 궁합입니다. 설렘과 생활이 비슷한 무게로 갑니다.' };
+        ? '설렘과 생활이 비슷한 무게로 가는 부부예요. 어느 한쪽에 기울지 않아 오래 균형을 지키기 좋아요.'
+        : '연애와 결혼 어느 한쪽에 기울지 않는 궁합이에요. 설렘과 생활이 비슷한 무게로 가요.' };
 
   const both = ([a, b]) => `${A}님은 '${a.replace(/[.]$/, '')}', ${B}님은 '${b.replace(/[.]$/, '')}'`;
   const evOf = (re) => events.filter((e) => re.test(e.title)).slice(0, 2).map((e) => `${e.title}(${e.when})`);
 
   const dating = {
     // 두 사람의 관계(일간 짝) 문장은 맨 위 판정 카드가 쓴다 — 여기서는 끌림과 닮은 점만
-    good: [pr?.hap?.h, ...same.slice(0, 2).map((p) => `${both(p)} — 이 점이 닮아 말하지 않아도 통합니다.`)].filter(Boolean),
-    bad: [...clash.slice(0, 2).map((p) => `${both(p)} — 이 차이로 부딪치기 쉽습니다.`), pr?.stem?.c, pr?.hap?.c].filter(Boolean),
+    good: [pr?.hap?.h, ...same.slice(0, 2).map((p) => `${both(p)} — 이 점이 닮아 말하지 않아도 통해요.`)].filter(Boolean),
+    bad: [...clash.slice(0, 2).map((p) => `${both(p)} — 이 차이로 부딪치기 쉬워요.`), pr?.stem?.c, pr?.hap?.c].filter(Boolean),
   };
   const goodEv = evOf(/묶는|아이|함께 일|키워 가는|커지는|기대고|한 팀/);
   const badEv = evOf(/흔들리는|되풀이|끼어드는|쌓이는|부딪치는/);
   const marriage = {
-    good: [seatGood ? `${pr.seat.h} ${pr.seat.g}` : '', pr?.stem?.g ? `같이 살 때는 역할이 이렇게 나뉘면 좋습니다. ${pr.stem.g}` : '', money.same[0] ? `${both(money.same[0])} — 돈을 대하는 생각이 닮아 살림을 꾸리기 수월합니다.` : '',
-      goodEv.length ? `같이 살며 이런 일이 함께 옵니다: ${goodEv.join(', ')}.` : ''].filter(Boolean),
+    good: [seatGood ? `${pr.seat.h} ${pr.seat.g}` : '', pr?.stem?.g ? `같이 살 때는 역할이 이렇게 나뉘면 좋아요. ${pr.stem.g}` : '', money.same[0] ? `${both(money.same[0])} — 돈을 대하는 생각이 닮아 살림을 꾸리기 수월해요.` : '',
+      goodEv.length ? `같이 살며 이런 일이 함께 와요: ${goodEv.join(', ')}.` : ''].filter(Boolean),
     bad: [seatBad ? `${pr.seat.h} ${pr.seat.c}` : '', money.clash[0] ? `${both(money.clash[0])} — 돈 앞에서 엇갈리니 공동으로 쓰는 몫과 각자 쓰는 몫을 처음부터 나눠 두세요.` : '',
       badEv.length ? `같이 살며 조심할 일: ${badEv.join(', ')}.` : ''].filter(Boolean),
   };
@@ -1609,15 +1609,15 @@ export function pairLoveDigest(rA, rB, A, B, v, { married = false } = {}) {
   if (!dating.good.length) {
     // 끌어당기는 짝도 닮은 점도 없으면, 서로가 연애에서 바라는 것을 채워 줄 수 있는지로
     const drawnA = lines(esA, 'r', 1, (t) => DRAWN_TO.test(t))[0], drawnB = lines(esB, 'r', 1, (t) => DRAWN_TO.test(t))[0];
-    if (pr?.stem?.g) dating.good.push(`만날수록 역할이 자연스럽게 나뉩니다. ${pr.stem.g}`);
-    if (drawnA && drawnB) dating.good.push(`${A}님은 '${drawnA.replace(/[.]$/, '')}', ${B}님은 '${drawnB.replace(/[.]$/, '')}' — 서로 바라는 것을 알면 설렘이 오래갑니다.`);
+    if (pr?.stem?.g) dating.good.push(`만날수록 역할이 자연스럽게 나뉘어요. ${pr.stem.g}`);
+    if (drawnA && drawnB) dating.good.push(`${A}님은 '${drawnA.replace(/[.]$/, '')}', ${B}님은 '${drawnB.replace(/[.]$/, '')}' — 서로 바라는 것을 알면 설렘이 오래가요.`);
   }
   if (!marriage.bad.length && pr?.seat?.c) marriage.bad.push(pr.seat.c);
 
   // 배려할 점 — 상대가 바라는 것(상대의 끌리는 사람·관계 문장, 상대의 자미 부처궁 '잘 되는 것')
   const spA = ziweiPalaceEntry(rA, 'spouse'), spB = ziweiPalaceEntry(rB, 'spouse');
   const wants = (es, sp) => [lines(es, 'r', 1, (t) => DRAWN_TO.test(t))[0], sp?.g].filter(Boolean).join(' ');
-  const careOf = (who, t) => (t ? `${who}님은 이런 사람입니다. ${t} 이 마음을 알아 주고 맞춰 주세요.` : '');
+  const careOf = (who, t) => (t ? `${who}님은 이런 사람이에요. ${t} 이 마음을 알아 주고 맞춰 주세요.` : '');
   const care = [[`${A}님이 알아 둘 ${B}님의 마음`, careOf(B, wants(esB, spB))], [`${B}님이 알아 둘 ${A}님의 마음`, careOf(A, wants(esA, spA))]].filter(([, t]) => t);
   // 고쳐야 할 점 — 각자의 관계 속 버릇(자미 부처궁 '조심할 것' + 관계에 걸린 조심 문장)
   const habit = (es, sp) => [sp?.c, lines(es, 'c', 1, (t) => REL_CAUTION.test(t))[0]].filter(Boolean).join(' ');
@@ -1636,7 +1636,7 @@ export function pairLoveDigest(rA, rB, A, B, v, { married = false } = {}) {
     chB ? [`${B}님 쪽에서 보면`, `${chB.h} ${chB.g}`] : null,
     chA || chB ? ['아이를 키울 때 조심할 것', [chA?.c, chB?.c].filter(Boolean).join(' ')] : null,
     // 사건 이름은 흐름 카드·사건 장에 이미 있다 — 여기서는 때만
-    kidsEv.length ? ['아이와 관련된 일이 생기기 쉬운 때', `${events.filter((e) => /아이/.test(e.title)).slice(0, 2).map((e) => e.when).join(', ')}. 자세한 내용은 아래 '앞으로 두 사람이 마주할 중요한 일'에 있습니다.`] : null,
+    kidsEv.length ? ['아이와 관련된 일이 생기기 쉬운 때', `${events.filter((e) => /아이/.test(e.title)).slice(0, 2).map((e) => e.when).join(', ')}. 자세한 내용은 아래 '앞으로 두 사람이 마주할 중요한 일'에 있어요.`] : null,
   ].filter(Boolean);
 
   // contrast — 두 사람 성향 문장끼리 맞댄 닮은 결·반대 결(themeContrast 원문 짝). 궁합 첫 카드가 잘 맞는 순간·엇갈리는 순간을 고른다
@@ -1653,7 +1653,7 @@ export function pairLoveDigest(rA, rB, A, B, v, { married = false } = {}) {
  *   육아: 각자의 자녀 인연 판정 + 성격·관계 문장의 돌보는 결
  *   일:   각자의 사주에서 일·책임 기운(관성)과 돈·현실 기운(재성)의 수 — 무작위 200명에서 4 이상이 약 4분의 1
  */
-const SAVE = /모으|모읍|지키|계획|저축|아끼|안정|꾸준/;
+const SAVE = /모으|모읍|모아요|지키|계획|저축|아끼|안정|꾸준/;
 const GROW = /투자|불리|과감|크게|기회|사업|벌|수입이 늘|확장/;
 const CARE = /배려|돌봄|보살|챙기|헌신|공감|따뜻/;
 export function homeAdvice(rA, rB, A, B, esA, esB) {
@@ -1662,36 +1662,36 @@ export function homeAdvice(rA, rB, A, B, esA, esB) {
   const lean = (r, es) => { const t = moneyText(r, es); return t.filter((x) => SAVE.test(x)).length - t.filter((x) => GROW.test(x)).length; };
   const la = lean(rA, esA), lb = lean(rB, esB);
   let money;
-  if (la > 0 && lb > 0) money = '두 사람 모두 모으고 지키는 힘이 강합니다. 저축은 잘 되니, 집·연금처럼 오래 묵히는 자산으로 불리는 계획을 하나 정해 두세요.';
-  else if (la < 0 && lb < 0) money = '두 사람 모두 벌고 불리는 쪽에 강합니다. 수입의 일정 몫을 먼저 자동으로 떼어 두는 장치를 만들어야 재산이 남습니다.';
+  if (la > 0 && lb > 0) money = '두 사람 모두 모으고 지키는 힘이 강해요. 저축은 잘 되니, 집·연금처럼 오래 묵히는 자산으로 불리는 계획을 하나 정해 두세요.';
+  else if (la < 0 && lb < 0) money = '두 사람 모두 벌고 불리는 쪽에 강해요. 수입의 일정 몫을 먼저 자동으로 떼어 두는 장치를 만들어야 재산이 남아요.';
   else if (la !== lb) {
     const [saver, grower] = la > lb ? [A, B] : [B, A];
-    money = `공동 자산과 저축은 ${saver}님이, 수입을 늘리고 기회를 찾는 일은 ${grower}님이 맡으면 재산이 가장 잘 쌓입니다. 큰 지출과 투자는 두 사람이 함께 정하세요.`;
-  } else money = '두 사람의 돈 성향이 비슷해 한쪽이 끌고 가기 어렵습니다. 매달 같은 날 함께 가계를 점검하는 습관이 재산을 쌓는 가장 확실한 방법입니다.';
+    money = `공동 자산과 저축은 ${saver}님이, 수입을 늘리고 기회를 찾는 일은 ${grower}님이 맡으면 재산이 가장 잘 쌓여요. 큰 지출과 투자는 두 사람이 함께 정하세요.`;
+  } else money = '두 사람의 돈 성향이 비슷해 한쪽이 끌고 가기 어려워요. 매달 같은 날 함께 가계를 점검하는 습관이 재산을 쌓는 가장 확실한 방법이에요.';
 
   const careOf = (r, es) => (childStance(r) ?? 0) + [...lines(es, 'p', 4), ...lines(es, 'r', 4)].filter((x) => CARE.test(x)).length;
   const ca = careOf(rA, esA), cb = careOf(rB, esB);
   const kids = Math.abs(ca - cb) >= 2
-    ? `아이 곁을 주로 지키는 역할은 ${ca > cb ? A : B}님이 잘 맞고, ${ca > cb ? B : A}님은 놀이·바깥 활동과 생활비를 맡으면 두 사람 모두 편합니다. 다만 한쪽에만 몰리지 않게 주말 하루는 바꿔 맡으세요.`
-    : '육아를 한쪽에 몰기보다 번갈아 맡는 쪽이 두 사람에게 맞습니다. 요일이나 시간대로 나눠 두면 서운함이 쌓이지 않습니다.';
+    ? `아이 곁을 주로 지키는 역할은 ${ca > cb ? A : B}님이 잘 맞고, ${ca > cb ? B : A}님은 놀이·바깥 활동과 생활비를 맡으면 두 사람 모두 편해요. 다만 한쪽에만 몰리지 않게 주말 하루는 바꿔 맡으세요.`
+    : '육아를 한쪽에 몰기보다 번갈아 맡는 쪽이 두 사람에게 맞아요. 요일이나 시간대로 나눠 두면 서운함이 쌓이지 않아요.';
 
   const drive = (r) => { try { const g = tenGodDistribution(r.chart.pillars, r.chart.dayStem).groups; return (g.관성 ?? 0) + (g.재성 ?? 0); } catch { return 2; } };
   const da = drive(rA), db = drive(rB);
   const [hi, lo, dh, dl] = da >= db ? [A, B, da, db] : [B, A, db, da];
   let work;
-  if (dl >= 3) work = '둘 다 일하는 쪽이 맞는 두 사람입니다. 각자 일이 있어야 관계도 편해지니, 한쪽이 일을 그만두는 결정은 신중히 하세요.';
-  else if (dh >= 4 && dl <= 2) work = `${hi}님은 바깥일에서 힘을 내고, ${lo}님은 집과 생활을 꾸리는 쪽에서 힘을 냅니다. 한 사람이 일에 더 집중해도 균형이 맞는 두 사람입니다. 다만 ${lo}님만의 일이나 수입원 하나는 남겨 두세요.`;
-  else if (dh <= 2) work = '두 사람 모두 일을 크게 키우기보다 시간 여유를 중시합니다. 안정된 수입 하나와 여유 있는 일 하나로 나누면 편합니다.';
-  else work = `둘 다 일하되, ${lo}님은 시간을 조절할 수 있는 일을 고르면 집안이 편합니다.`;
+  if (dl >= 3) work = '둘 다 일하는 쪽이 맞는 두 사람이에요. 각자 일이 있어야 관계도 편해지니, 한쪽이 일을 그만두는 결정은 신중히 하세요.';
+  else if (dh >= 4 && dl <= 2) work = `${hi}님은 바깥일에서 힘을 내고, ${lo}님은 집과 생활을 꾸리는 쪽에서 힘을 내요. 한 사람이 일에 더 집중해도 균형이 맞는 두 사람이에요. 다만 ${lo}님만의 일이나 수입원 하나는 남겨 두세요.`;
+  else if (dh <= 2) work = '두 사람 모두 일을 크게 키우기보다 시간 여유를 중시해요. 안정된 수입 하나와 여유 있는 일 하나로 나누면 편해요.';
+  else work = `둘 다 일하되, ${lo}님은 시간을 조절할 수 있는 일을 고르면 집안이 편해요.`;
 
-  return Object.assign([['재산은 이렇게 모으면 좋습니다', money], ['육아는 누가', kids], ['둘 다 일할까', work]], { stats: { la, lb, ca, cb, da, db } });
+  return Object.assign([['재산은 이렇게 모으면 좋아요', money], ['육아는 누가', kids], ['둘 다 일할까', work]], { stats: { la, lb, ca, cb, da, db } });
 }
 
 /** 궁합 사건 장의 본문 — 화면이 뜬 뒤 ui.js 가 채운다 */
 export function pairEventsHtml(rA, rB, A, B, { married = false } = {}) {
   let events = [];
   try { events = pairEventItems(rA, rB, A, B, { married }); } catch { /* */ }
-  if (!events.length) return '<p class="rp-t">앞으로 30년 안에 두 사람에게 크게 짚이는 일은 없습니다.</p>';
+  if (!events.length) return '<p class="rp-t">앞으로 30년 안에 두 사람에게 크게 짚이는 일은 없어요.</p>';
   return events.map((it) =>
     `<article class="rp-event"><h4 class="rp-h4">${esc(it.title)} <small>· ${esc(it.when)}</small></h4>`
     + `<p>${esc(eventWhat(it.title, it.what))}</p><p class="rp-prep"><b>대비</b> — ${esc(it.prep)}</p></article>`).join('');
@@ -1742,7 +1742,7 @@ export function renderPairReport(formA, formB, c, v, elementDist, people = {}, {
 
   // 사건 장은 자리만 잡아 두고 화면이 뜬 뒤 채운다(fillPairEvents) — 각자의 시기 계산이 무거워 첫 화면이 늦었다
   const chapters = sec(1, '앞으로 두 사람이 마주할 중요한 일',
-    '<div class="rp-pair-events"><p class="rp-t">두 사람의 앞날을 계산하고 있습니다…</p></div>',
+    '<div class="rp-pair-events"><p class="rp-t">두 사람의 앞날을 계산하고 있어요…</p></div>',
     '무슨 일이, 어떤 모양으로 오고, 어떻게 대비할지');
 
   return `
@@ -1750,7 +1750,7 @@ export function renderPairReport(formA, formB, c, v, elementDist, people = {}, {
       <header class="rp-cover">
         <p class="rp-kicker">관계 데이터 분석 · ${esc(stamp)}</p>
         <h2 class="rp-title" id="rp-title"><span aria-hidden="true">💞</span> ${esc(A)} · ${esc(B)} 관계 분석 리포트</h2>
-        <p class="rp-lead">두 사람의 출생 정보를 맞대어 본 결과를 한 장으로 정리했습니다.</p>
+        <p class="rp-lead">두 사람의 출생 정보를 맞대어 본 결과를 한 장으로 정리했어요.</p>
       </header>
       ${memo ? '' : card('💞', d.married ? '두 사람은 어떤 부부인가' : '연애 궁합인가, 결혼 궁합인가', `<blockquote class="rp-quote">${esc(d.verdict.text)}</blockquote>${d.relation ? para(d.relation) : ''}`)}
       ${card('💗', d.married ? '두 사람 사이의 설렘과 대화' : '연애할 때', goodBad(d.dating.good, d.dating.bad))}
@@ -1762,7 +1762,7 @@ export function renderPairReport(formA, formB, c, v, elementDist, people = {}, {
       ${bookCard('📚', '두 사람이 함께 읽으면 좋은 책', d.books, bookSeed(rA) + bookSeed(rB) + monthIndex())}
       <h3 class="rp-more">더 자세히 보기</h3>
       <div class="rp-chs">${chapters}</div>
-      <p class="rp-note">점술은 상징적 해석 도구이며 실제 미래를 확정하지 않습니다. 결혼·이별·임신·투자·건강과 관련된 결정은
+      <p class="rp-note">점술은 상징적 해석 도구이며 실제 미래를 확정하지 않아요. 결혼·이별·임신·투자·건강과 관련된 결정은
         두 사람의 대화와 전문가의 객관적 조언을 우선해 주세요.</p>
     </section>`;
 }

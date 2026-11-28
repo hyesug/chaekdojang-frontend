@@ -145,9 +145,9 @@ test('복합 질문은 심층, 길이 지시는 세 단계 모두 붙는다(2026
   assert.equal(detailLevel('내 직업운이랑 재물운을 종합해서 봐줘'), 'long');
   assert.equal(detailLevel('이직하면 좋은 점은? 나쁜 점은?'), 'long');
   assert.equal(detailLevel('올해 이직해도 될까?'), 'normal');
-  assert.match(lengthHint('short'), /2~5문장/);
+  assert.match(lengthHint('short'), /1~2문장으로 바로 답하고/);
   assert.match(lengthHint('normal'), /700~1,200자/);
-  assert.match(lengthHint('long'), /1,200~2,000자.*엇갈리는 근거.*종합/);
+  assert.match(lengthHint('long'), /1,200~2,000자\. 첫 문단에서 답 → 그 뜻이 드러나는 장면·조건 → 핵심 근거 → 엇갈리는 근거/);
 });
 
 test('단순 질문만 고해상도 층별 원자료를 빼고 보낸다 — 담당 체계 읽기·단언 등급은 남긴다', async () => {
@@ -164,9 +164,11 @@ test('단순 질문만 고해상도 층별 원자료를 빼고 보낸다 — 담
 test('답 길이 세 단계와 인과 설명·후속 질문 규칙이 시스템 지시에 있다', async () => {
   const { readFileSync } = await import('node:fs');
   const P = readFileSync('app/fortune-ai/prompt.ts', 'utf8');
-  assert.match(P, /단순\(사실 하나·한 줄 요청\): 소제목 없이 2~5문장/);
-  assert.match(P, /일반: 700~1,200자/);
-  assert.match(P, /심층\(비교·여러 갈래·"자세히"·종합\): 1,200~2,000자/);
+  // 세 단계의 글자 수는 질문마다 붙는 길이 지시(conversation.ts lengthHint)가 말하고, 공통 지시는 단순 1~2문장만 짚는다(2026-11-28)
+  assert.match(P, /길이는 설계의 지시대로\(단순 1~2문장\)/);
+  const { lengthHint } = await import('../../app/fortune-ai/conversation.ts');
+  assert.match(lengthHint('normal'), /700~1,200자/);
+  assert.match(lengthHint('long'), /1,200~2,000자/);
   assert.match(P, /\*\*계산값 → 그 뜻 → 그래서 이 질문에는\*\*/);
   assert.match(P, /\*\*후속 질문\*\*/);
   assert.doesNotMatch(P, /800~1,500자/);

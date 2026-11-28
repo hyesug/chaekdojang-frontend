@@ -171,7 +171,8 @@ function audit(body, tail, o, note) {
   // 단순 사실 답은 소제목 없이 결론부터라 이 검사에서 뺀다
   if ((o.detail ?? 'normal') !== 'short' && o.shape !== 'fact' && first && !LEAD.test(first.trim())) note('noLead', false);
   if (event && o.final) {
-    if (!COMPLETENESS.test(lines[0] ?? '')) note('noCompleteness', false);
+    // 입력 완성도는 접어 두는 '판정 정보' 칸 첫 줄에 온다(2026-11-28 — 첫 화면은 답부터). 예전 답(맨 첫 줄)도 그대로 통과
+    if (!lines.some((l) => COMPLETENESS.test(l))) note('noCompleteness', false);
     // 판정 지표(신호 강도·후보 구분도)를 따로 적었는가 — 예전 '리딩 신뢰도' 한 칸으로는 무엇을 믿을지 알 수 없었다
     if (!/구분도|판별력/.test(body)) note('noConfidence', false);
     if (!/^\s*\|.*\|\s*$/m.test(body)) note('noTable', false);

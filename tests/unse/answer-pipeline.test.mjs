@@ -352,7 +352,7 @@ test('사건 판정 설계에 완성도·분야별 후보·출력 형식·판정
   const p = planWith('2027년에 이직하게 될까?', { timeKnown: false });
   const note = planNote(p, lengthHint(p.detail));
   assert.match(note, /질문 유형: 사건 판정/);
-  assert.match(note, /## 입력 완성도 \(코드가 계산 — 첫 줄에 그대로\)\n일부 부족 — 빠진 것: 출생 시각/);
+  assert.match(note, /## 입력 완성도 \(코드가 계산 — 판정 정보 칸 첫 줄에 그대로\)\n일부 부족 — 빠진 것: 출생 시각/);
   assert.match(note, /- 직업: 현 직장·업무 유지 \/ 내부 이동·업무 변화 \/ 외부 이직\(독립 포함\) \/ 준비하지만 기간 안에 성사 안 됨/);
   // 신뢰도 한 칸 대신 판정 지표를 따로(신호 강도·후보 구분도)
   assert.match(note, /\| 분야 \| 신호 강도 \| 후보 구분도 \| 최우선 시나리오 \| 현실화 조건 \|/);
@@ -416,7 +416,8 @@ test('사건 판정 화면 — 입력 완성도 줄, 사건 카드 칸, 근거 �
   assert.match(html, /ai-lab-say"><span class="ai-k">무슨 일이 가능한가<\/span>/);
   assert.match(html, /ai-lab-rule"><span class="ai-k">언제 강한가<\/span>/);
   assert.match(html, /ai-lab-do"><span class="ai-k">현실화 조건<\/span>/);
-  assert.match(html, /<section class="ai-aside"><h4>근거 요약<\/h4><ul><li>.*<span class="ai-chip"/);
+  // 근거 요약은 접는 칸(펼쳐 보기)이 된다 — 예전 답도 소제목 이름으로 같이 접힌다(2026-11-28)
+  assert.match(html, /<details class="ai-more"><summary>근거 요약<\/summary><section class="ai-aside"><ul><li>.*<span class="ai-chip"/);
 });
 
 /* ── 궁합도 1인 명반과 같은 파이프라인 · 전체 풀이 분류 · 리포트 직업 수 (2026-11-03) ── */

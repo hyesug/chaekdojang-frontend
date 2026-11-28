@@ -24,6 +24,7 @@ import { buildBoard, decadeLimits, palaceMap, sihwaOn, stackAt } from './hires/z
 import { readAll, auxReads, bestRead } from './hires/interpret.js';
 import { yearTimeline } from './reading.js';
 import { j } from './core/josa.js';
+import { haeyo } from './core/haeyo.js';
 import { timingFor } from './semantic/compose/timing.js';
 import { reportTimingPolicy } from './semantic/timing/policy.js';
 /** 체계 id → 화면 이름(근거 칸) */
@@ -676,11 +677,12 @@ const h4 = (icon, t) => `<h4 class="rp-h4">${icon} ${esc(t)}</h4>`;
  * @param {'day'|'month'} kind
  * @returns {{god, theme, seat, areas: Array<[area, text]>}|null}
  */
+// 운세가 중요한 선택을 대신하지 않게 — "큰 결정은 미루세요" 대신 확인할 것을 말한다(2026-11-28 사용자 요청)
 const SEAT_FLOW = {
-  충: (u) => `${u} 내 생활의 중심과 정면으로 부딪칩니다. 가까운 사람과 다투거나 계획이 틀어지기 쉬우니 큰 결정은 미루세요.`,
-  합: (u) => `${u} 내 자리와 잘 맞물립니다. 만남·협력·부탁이 잘 풀리니 미뤄 둔 연락을 해 보세요.`,
-  형: (u) => `${u} 지난 문제가 다시 불거지기 쉽습니다. 끝난 이야기를 다시 꺼내지 마세요.`,
-  원진: (u) => `${u} 까닭 없이 거슬리는 일이 생기기 쉽습니다. 말투를 한 번 더 부드럽게 하세요.`,
+  충: (u) => `${u} 생활의 중심이 흔들리기 쉬워요. 가까운 사람과 말이 엇갈리거나 계획이 틀어질 수 있으니, 중요한 일정은 한 번 더 확인해 보세요.`,
+  합: (u) => `${u} 내 자리와 잘 맞물려요. 만남·협력·부탁이 잘 풀리기 쉬우니 미뤄 둔 연락을 해 보세요.`,
+  형: (u) => `${u} 지난 문제가 다시 불거지기 쉬워요. 끝난 이야기를 다시 꺼내기 전에 꼭 필요한지 한 번 생각해 보세요.`,
+  원진: (u) => `${u} 까닭 없이 거슬리는 일이 생기기 쉬워요. 말투를 한 번 더 부드럽게 해 보세요.`,
 };
 export function periodFlow(r, block, kind) {
   const flow = dictLoaded()?.flow;
@@ -699,14 +701,16 @@ export function periodFlow(r, block, kind) {
   const areas = ['총운', '애정운', '금전운', '직장운', '건강운'].map((a) => {
     const s = block.areas?.[a]?.score;
     if (s == null) return null;
-    if (!e?.[a]) return [a, areaText(a, s, kind)];
+    // 총운·애정운은 오늘(day)·이달(month) 문장이 따로 있다 — 하루 안에 알아볼 상황 / 한 달 동안 되풀이될 상황(dict/flow.json)
+    const line = typeof e?.[a] === 'object' ? e[a][kind] ?? e[a].month : e?.[a];
+    if (!line) return [a, areaText(a, s, kind)];
     // 점수는 같은 결 안에서의 세기로만 덧붙인다 — 분야마다 기준선 대비(areaBand, 고정 구간은 건강이 늘 '약한 편'이었다)
     const band = areaBand(a, s, kind);
-    const tail = band === 'high' ? ' 이 분야는 흐름도 좋은 편입니다.' : band === 'low' ? ' 이 분야는 흐름이 약한 편이라 한 번 더 확인하세요.' : '';
-    return [a, `${e[a]}${tail}`];
+    const tail = band === 'high' ? ' 이 분야는 흐름도 좋은 편이에요.' : band === 'low' ? ' 이 분야는 흐름이 약한 편이라, 일정과 조건을 한 번 더 확인해 보세요.' : '';
+    return [a, haeyo(`${line}${tail}`)];
   }).filter(Boolean);
   // 십신 이름은 화면에 쓰지 않는다(용어) — 뜻만
-  return { god, theme: e?.h ? `${unit} ${e.h}` : '', seat, areas };
+  return { god, theme: e?.h ? haeyo(`${unit} ${e.h}`) : '', seat: haeyo(seat), areas };
 }
 
 /** 두 사람의 다음 시기가 두 해 안쪽으로 함께 바뀌면, 생활의 틀을 같이 다시 짤 때다 (궁합 리포트·AI 공용) */
@@ -1635,7 +1639,8 @@ export function pairLoveDigest(rA, rB, A, B, v, { married = false } = {}) {
     kidsEv.length ? ['아이와 관련된 일이 생기기 쉬운 때', `${events.filter((e) => /아이/.test(e.title)).slice(0, 2).map((e) => e.when).join(', ')}. 자세한 내용은 아래 '앞으로 두 사람이 마주할 중요한 일'에 있습니다.`] : null,
   ].filter(Boolean);
 
-  return { married, verdict: { ...verdict, lean }, kidsScore: rec?.score ?? null, relation: pr?.stem?.h ?? '', dating, marriage, care, fix, kids, events,
+  // contrast — 두 사람 성향 문장끼리 맞댄 닮은 결·반대 결(themeContrast 원문 짝). 궁합 첫 카드가 잘 맞는 순간·엇갈리는 순간을 고른다
+  return { married, verdict: { ...verdict, lean }, kidsScore: rec?.score ?? null, relation: pr?.stem?.h ?? '', contrast: { same, clash }, dating, marriage, care, fix, kids, events,
     // 맨 위 발견 카드(highlights.js buildPairHighlights)가 쓰는 재료
     wants: { a: wants(esA, spA), b: wants(esB, spB) },
     home: homeAdvice(rA, rB, A, B, esA, esB),

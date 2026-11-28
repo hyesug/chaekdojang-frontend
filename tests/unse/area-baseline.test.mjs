@@ -38,7 +38,7 @@ test('분야마다 기준선 대비로 높음·낮음 — 평균은 보통, ±1 
   }
   // 건강운 38점은 고정 구간으로는 '낮음'이었지만 건강운 평균(42 안팎) 바로 밑이라 보통이다
   assert.equal(areaBand('건강운', 38, 'year'), 'mid');
-  assert.equal(areaText('건강운', 38, 'year'), '건강에 큰 기복이 없는 해입니다.');
+  assert.equal(areaText('건강운', 38, 'year'), '건강에 큰 기복이 없는 해예요.');
   // 기준표에 없는 꼴(이레)은 예전 구간
   assert.equal(areaBand('건강운', 38, 'week'), 'low');
 });

@@ -19,6 +19,11 @@ const LEAD = /^(핵심 결론|한 줄 결론|한마디로|결론)/;
 const FINAL = /^(종합 권고|종합|최종 권고|우선순위|정리)/;
 /** 본문 뒤의 곁가지 — 작고 옅게(사건 판정의 근거 요약·판정하지 못한 것) */
 const ASIDE = /^(근거 요약|계산 근거표|근거표|판정하지 못한 것|판정하지 못한 내용|판정 한계)/;
+/**
+ * 접어 두는 칸 — 첫 화면은 답과 핵심 흐름, 진단·세부·근거는 펼쳐서(2026-11-28 사용자 요청).
+ * 소제목 이름으로 고르므로 예전에 저장된 답(사건 순위표가 앞에 있던 신년운세 등)도 같은 칸이 접힌다
+ */
+const FOLD = /^(판정 정보|분야별 사건 판정표|사건 순위표|월별 표|엇갈리는 지점|엇갈리는 근거|계산 근거표|근거표|근거 요약|판정하지 못한)/;
 /** 카드 안 이름 붙은 줄 — 앞의 낱말이 그 줄의 역할이다 */
 const LABELS = {
   '명반 근거': 'ev', '근거': 'ev',
@@ -75,7 +80,12 @@ export function renderAnswer(text) {
   const flushPara = () => { if (para.length) { out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; } };
   const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
   const closeCard = () => { flushPara(); closeList(); if (card) { out.push('</article>'); card = false; } };
-  const closeSection = () => { closeCard(); if (section) { out.push('</section>'); section = null; } };
+  let folded = false;
+  const closeSection = () => {
+    closeCard();
+    if (section) { out.push('</section>'); section = null; }
+    if (folded) { out.push('</details>'); folded = false; }
+  };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -84,7 +94,13 @@ export function renderAnswer(text) {
       closeSection();
       const title = h[2].replace(/\*\*/g, '');
       section = LEAD.test(title) ? 'lead' : FINAL.test(title) ? 'final' : ASIDE.test(title) ? 'aside' : 'sec';
-      out.push(`<section class="ai-${section}"><h4>${inline(title)}</h4>`);
+      // 접는 칸 — 제목이 펼치는 단추가 되고, 칸 안은 예전 모양 그대로 그린다
+      if (FOLD.test(title)) {
+        folded = true;
+        out.push(`<details class="ai-more"><summary>${inline(title.replace(/\s*[—-].*$/, ''))}</summary><section class="ai-${section}">`);
+      } else {
+        out.push(`<section class="ai-${section}"><h4>${inline(title)}</h4>`);
+      }
       continue;
     }
     if (h) {

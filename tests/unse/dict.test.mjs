@@ -13,7 +13,15 @@ test('모든 항목이 칸을 채운다 — 성향 사전은 다섯 칸, 10년 �
   for (const [group, entries] of Object.entries(dict)) {
     const fields = group === 'flow' ? ['h', '총운', '애정운', '금전운', '직장운', '건강운'] : group === 'event' ? ['t', 'w', 'p'] : group.startsWith('daeun') || group.startsWith('pair-') || (group.startsWith('ziwei-') && group !== 'ziwei-ming') ? ['h', 'g', 'c'] : ['p', 'w', 'm', 'r', 'c'];
     for (const [key, e] of Object.entries(entries)) {
-      for (const f of fields) assert.ok(e[f]?.length > 5, `${group}|${key} 의 ${f} 칸이 비었다`);
+      for (const f of fields) {
+        // 흐름 사전의 총운·애정운은 오늘(day)·이달(month)이 따로다(2026-11-28) — 두 칸 다 차야 한다
+        if (group === 'flow' && typeof e[f] === 'object') {
+          for (const k of ['day', 'month']) assert.ok(e[f][k]?.length > 5, `${group}|${key} 의 ${f}.${k} 칸이 비었다`);
+          assert.notEqual(e[f].day, e[f].month, `${group}|${key} 의 ${f} 오늘·이달 문장이 같다`);
+          continue;
+        }
+        assert.ok(e[f]?.length > 5, `${group}|${key} 의 ${f} 칸이 비었다`);
+      }
     }
   }
 });

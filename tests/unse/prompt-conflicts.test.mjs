@@ -44,7 +44,7 @@ test('② 직업 사건 후보는 진로 규칙의 갈래와 같고, 지역으�
 });
 
 test('③ 위로·응원으로 끝맺으라는 말이 어디에도 없다', () => {
-  assert.match(SYSTEM, /칭찬·위로·막연한 낙관은 넣지 않는다/);
+  assert.match(SYSTEM, /칭찬·위로·막연한 낙관 없이/);
   assert.doesNotMatch(ALL, /위로와 응원으로 마무리해도/);
   assert.match(MODULES.day, /위로·응원 문장으로 끝맺지 말고 챙길 것으로 끝냅니다/);
 });
@@ -121,7 +121,7 @@ test('⑥ 우선순위 한 줄 · 관계 선택은 조건부 · n/5 의 다섯 �
   assert.doesNotMatch(SYSTEM, /15개 이상|핵심 10줄 이내|날짜 5개:/);
   assert.match(SYSTEM, /달력에 적을 날짜 최대 5개/);
   assert.match(SYSTEM, /주요 결론\(사건 순위표의 행·분야별 판정\)마다 받치는 계산값을 한 줄 이상/);
-  assert.match(SYSTEM, /문단마다 사건, 날짜·월, 행동, 근거 중 하나 이상/);
+  assert.match(SYSTEM, /문단마다 사건, 날짜·월, 행동, 근거, 생활 장면 중 하나 이상/);
   // 공통 지시는 템플릿 리터럴이라 백틱·달러 중괄호를 쓰지 않는다
   assert.doesNotMatch(SYSTEM, /`|\$\{/);
 });

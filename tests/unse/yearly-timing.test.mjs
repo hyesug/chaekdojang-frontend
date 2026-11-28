@@ -358,8 +358,9 @@ test('다시 쓰게 할 때 걸린 항목만 짚는다', () => {
 test('화면 — 신년운세 소제목이 상자로 나뉘고 근거표·판정 못한 것은 곁가지로 그린다', () => {
   const html = renderAnswer(checkAnswer(GOOD, { sources: '2027 [TM5]', asksMonth: true }).text);
   assert.match(html, /<section class="ai-lead"><h4>한 줄 결론<\/h4>/);
-  assert.match(html, /<section class="ai-aside"><h4>계산 근거표<\/h4>/);
-  assert.match(html, /<section class="ai-aside"><h4>판정하지 못한 내용과 이유<\/h4>/);
+  // 근거표·판정 못한 것·월별 표·사건 순위표는 접는 칸 — 첫 화면은 결론과 핵심 흐름(2026-11-28)
+  for (const t of ['계산 근거표', '판정하지 못한 내용과 이유', '월별 표', '사건 순위표']) assert.match(html, new RegExp(`<details class="ai-more"><summary>${t}</summary>`), t);
+  assert.doesNotMatch(html, /<details class="ai-more"><summary>(한 줄 결론|총운|분야별 판정)/);
   const s = issueSummary(checkAnswer(GOOD, { sources: '2027 [TM5]', asksMonth: true, shape: 'yearly', final: true }).issues);
   assert.ok(!s.monthNotAsked && !s.idInBody, JSON.stringify(s));
 });

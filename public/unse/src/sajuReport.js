@@ -20,6 +20,8 @@ import { usefulGod, colorAdvice } from './semantic/structure/yongsin.js';
 import { monthsOfYear, forecastPeriod } from './forecast.js';
 import { futureDigest, careerRoles, periodFlow, lifeEventItems, ELEM_FILL, ELEM_KEYS } from './report.js';
 import { j } from './core/josa.js';
+import { haeyo } from './core/haeyo.js';
+import { themesOf, OPPOSITE } from './semantic/dict.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /** 엔진 문장의 첫 문장만 — 한 줄 답으로 쓴다 */
@@ -82,24 +84,104 @@ function groupBasis(r, group, from = []) {
 }
 
 // ─── 카드 틀 ─────────────────────────────────────────────
-/** 한 줄 답이 없으면 카드를 내지 않는다. 번호는 실린 카드끼리 붙인다 */
-function card({ q, a, body = '', key = '', basis: b = '' }) {
+/**
+ * 한 줄 답이 없으면 카드를 내지 않는다. 번호는 실린 카드끼리 붙인다.
+ * 근거 칸(한자·십신·일간)과 more(엔진이 고른 원문 등)는 기본 화면에서 접고 '풀이 근거 보기'에서 펼친다 —
+ * 처음 보는 사람에게는 제목과 장면이 먼저다(2026-11-28 사용자 요청). 사전 문장은 해요체로 읽히게 끝을 바꾼다(core/haeyo.js).
+ */
+function card({ q, a, body = '', key = '', tag = '', more = '', basis: b = '' }) {
   if (!a) return null;
-  a = String(a).replace(/[.]$/, '');
+  a = haeyo(String(a)).replace(/[.]$/, '');
+  const fold = b || more ? `<details class="sz-more"><summary>풀이 근거 보기</summary>${more}${b}</details>` : '';
   return (n) => `
     <section class="sz-card">
       <p class="sz-q"><span class="sz-n">${n}</span>${esc(q)}</p>
+      ${tag ? `<p class="sz-tag">${esc(tag)}</p>` : ''}
       <h3 class="sz-a">${esc(a)}</h3>
       ${body}
-      ${key ? `<p class="sz-key">${esc(key)}</p>` : ''}
-      ${b}
+      ${key ? `<p class="sz-key">${esc(haeyo(key))}</p>` : ''}
+      ${fold}
     </section>`;
 }
-const para = (xs) => xs.filter(Boolean).map((t) => `<p class="rp-t">${esc(t)}</p>`).join('');
+const para = (xs) => xs.filter(Boolean).map((t) => `<p class="rp-t">${esc(haeyo(t))}</p>`).join('');
 const items = (rows) => {
   const li = rows.filter(([, t]) => t).map(([label, t]) =>
-    `<li>${label ? `<b>${esc(label)}</b>` : ''}<p>${esc(t)}</p></li>`).join('');
+    `<li>${label ? `<b>${esc(label)}</b>` : ''}<p>${esc(haeyo(t))}</p></li>`).join('');
   return li ? `<ul class="sz-list">${li}</ul>` : '';
+};
+
+// ─── 첫 카드 문장 — 결과의 결(semantic/dict.js THEMES)에 맞는 생활 장면 ─────────
+/**
+ * 개인 첫 카드. 결은 엔진이 고른 성향 문장(futureDigest know.p)의 결이다 — 무작위 150명에서 fast 20% · slow 19% · free 17% ·
+ * out 16% · 없음 11% · care 8% · in 7% · firm 2%로 고르게 갈린다. 제목만 읽어도 뜻이 통하게, 본문은 그 결이 드러나는 장면.
+ */
+const NATURE_SCENE = {
+  fast: ['할 일이 보이면 고민보다 손이 먼저 가는 편이에요',
+    '여러 사람이 의견을 모으는 동안 먼저 초안을 만들어 두거나, 미뤄 둔 연락을 그 자리에서 끝내는 쪽이에요. 속도가 필요한 일에서 이 점이 강점으로 드러나기 쉬워요.'],
+  slow: ['결정하기 전에 한 번 더 따져 보는 편이에요',
+    '물건 하나를 살 때도 조건을 견줘 보고, 확신이 선 뒤에 움직이는 쪽이에요. 다들 서두르는 자리에서 놓친 부분을 먼저 짚어 내는 역할이 돌아오기 쉬워요.'],
+  free: ['정해진 틀보다 내 방식대로 해 볼 수 있을 때 힘이 나는 편이에요',
+    '순서와 방법을 하나하나 정해 주면 답답해하고, 목표만 정해지면 길은 스스로 찾는 쪽이에요. 재량이 넓은 일을 맡을 때 이 점이 잘 드러나요.'],
+  out: ['사람들 사이에 있을 때 생각이 잘 풀리는 편이에요',
+    '혼자 붙잡고 있던 고민도 누군가에게 말로 꺼내다 보면 답이 보이는 쪽이에요. 모임이나 회의에서 말문을 여는 역할이 자연스럽게 돌아오기 쉬워요.'],
+  in: ['혼자 정리할 시간이 있어야 제 속도가 나는 편이에요',
+    '사람을 많이 만난 날에는 조용히 쉬는 시간이 꼭 필요하고, 중요한 생각은 혼자 있을 때 정리되는 쪽이에요.'],
+  care: ['주변 사람이 불편해 보이면 먼저 챙기게 되는 편이에요',
+    '모임에서 누가 겉돌고 있는지, 누가 지쳤는지를 먼저 알아채는 쪽이에요. 다만 챙기는 일이 쌓이면 정작 내 일정이 뒤로 밀리기 쉬워요.'],
+  firm: ['한번 정한 방향은 쉽게 바꾸지 않는 편이에요',
+    '중간에 반대 의견이 나와도 이유가 납득되기 전까지는 처음 계획을 지키는 쪽이에요. 오래 버텨야 하는 일에서 이 끈기가 드러나기 쉬워요.'],
+  soft: ['상황이 바뀌면 거기에 맞춰 방법을 바꾸는 편이에요',
+    '계획이 틀어져도 오래 붙잡고 있지 않고, 지금 할 수 있는 다른 길부터 찾는 쪽이에요.'],
+  none: ['자리에 따라 앞에 서기도, 한발 물러서기도 하는 편이에요',
+    '어떤 모임에서는 먼저 나서고, 어떤 자리에서는 지켜보다가 필요할 때 움직이는 쪽이에요. 한 가지 모습으로 정해지기보다 맡은 역할에 맞춰 움직이기 쉬워요.'],
+};
+/**
+ * 결 읽기 — 엔진의 THEMES 에서 돌봄(care)은 '챙기'에 걸려, "실속을 챙기고 손해 보는 일을 싫어합니다"가 남을 챙기는 결로 읽혔다.
+ * 자기 몫·실속을 챙기는 말이면 돌봄에서 뺀다
+ */
+const SELF_CARE = /(실속|이익|잇속|손익|몫|자기 것|제 것|내 것|돈|이득)[을를은는이가도만]?\s*(잘\s*)?챙기/;
+export const themesIn = (t) => themesOf(t).filter((k) => !(k === 'care' && SELF_CARE.test(t) && !/배려|돌봄|보살|헌신/.test(t)));
+
+/** 두 번째 결 — 첫 결과 다르고 반대도 아닐 때 한 문장 덧붙인다(같은 결의 사람끼리도 첫 카드가 갈리게) */
+const NATURE_SECOND = {
+  fast: '결정이 필요한 순간에는 오래 끌지 않는 면도 있어요.',
+  slow: '중요한 일만큼은 한 번 더 확인하고 움직이는 면도 있어요.',
+  free: '남이 정해 준 방식보다 스스로 고른 방법에 더 오래 마음이 가요.',
+  out: '생각을 말로 꺼내 나누는 자리에서 힘을 얻기도 해요.',
+  in: '결론은 혼자 정리한 뒤에 내는 편이기도 해요.',
+  care: '가까운 사람의 사정을 먼저 살피는 마음도 커요.',
+  firm: '한번 시작한 일은 끝까지 가져가려는 면도 있어요.',
+  soft: '막히면 고집하기보다 방법을 바꿔 보는 면도 있어요.',
+};
+
+/** 궁합 — 두 사람에게 같은 결이 있을 때 잘 맞는 순간 [제목 조각, 장면] (두 사람을 뒤집어도 같은 말) */
+const PAIR_SAME = {
+  fast: ['정할 일이 생기면 둘 다 빨리 움직이고', '여행지나 데이트 장소를 정할 때 오래 끌지 않고, 정하면 바로 예약까지 해 두기 쉬워요.'],
+  slow: ['중요한 일은 둘 다 차근차근 확인하고', '큰돈이 드는 일이나 일정은 둘 다 한 번 더 따져 보는 편이라, 급하게 정했다가 후회하는 일이 적기 쉬워요.'],
+  firm: ['같이 정한 일은 끝까지 지키고', '함께 세운 계획이나 약속을 둘 다 쉽게 바꾸지 않아서, 오래 걸리는 계획도 같이 끌고 가기 쉬워요.'],
+  soft: ['계획이 틀어져도 둘 다 금방 다른 길을 찾고', '일정이 바뀌어도 서로 탓하기보다 그 자리에서 다른 방법을 같이 찾기 쉬워요.'],
+  out: ['사람 많은 자리를 둘 다 즐기고', '모임이나 여행에서 둘 다 새 사람과 쉽게 어울려, 함께 다니는 시간이 활기차기 쉬워요.'],
+  in: ['조용한 시간을 둘 다 편하게 여기고', '말없이 각자 할 일을 해도 어색하지 않아, 함께 있는 시간이 편안하기 쉬워요.'],
+  care: ['힘들 때 서로 먼저 알아채고', '상대가 지쳐 보이면 둘 다 먼저 알아채고 챙기는 편이라, 힘든 시기에 서로 기대기 쉬워요.'],
+  free: ['서로의 시간을 존중하고', '각자 혼자 하고 싶은 일이 있다는 걸 둘 다 알아서, 서로의 시간을 간섭하지 않기 쉬워요.'],
+};
+/** 궁합 — 반대 결(사람마다 자기 문장의 결이 있어 이름을 붙여도 근거가 있다) [제목 조각, (이 결의 사람, 반대 결의 사람) => 장면] */
+const PAIR_CLASH = {
+  fast: ['결정하는 속도가 다를 때 엇갈리기 쉬워요',
+    (x, y) => `약속이나 계획이 갑자기 바뀌면 ${x}님은 바로 새 방법을 정하고 싶고, ${y}님은 왜 바뀌었는지부터 짚고 싶어 해 마음이 엇갈리기 쉬워요.`],
+  firm: ['의견이 갈릴 때 누가 맞출지에서 엇갈리기 쉬워요',
+    (x, y) => `의견이 갈리면 ${x}님은 처음 생각을 지키려 하고, ${y}님은 맞춰 주다가 지치기 쉬워요.`],
+  out: ['쉬는 방식이 다를 때 엇갈리기 쉬워요',
+    (x, y) => `주말을 보낼 때 ${x}님은 사람을 만나거나 밖에 나가고 싶고, ${y}님은 집에서 쉬고 싶어 해 계획이 엇갈리기 쉬워요.`],
+};
+/** 같은 결·반대 결이 없을 때 — 두 일간의 오행 관계(같음·생·극). 생·극은 방향이 있어 이름을 붙인다 */
+const PAIR_ELEMENT = {
+  same: [['같은 목표가 생기면 함께 달리기 쉽고', '새 일을 함께 시작하거나 같이 배우는 일에서 손발이 잘 맞기 쉬워요.'],
+    ['갈 길이 갈릴 때 둘 다 물러서지 않아 엇갈리기 쉬워요', '둘 다 자기 방식을 쉽게 굽히지 않아, 갈 길이 갈리면 누구도 먼저 양보하지 않기 쉬워요.']],
+  feeds: [['한쪽이 앞에 서고 다른 쪽이 받쳐 줄 때 잘 굴러가고', (x, y) => `${y}님이 앞에 나서고 ${x}님이 뒤에서 받쳐 줄 때 둘 다 편하기 쉬워요.`],
+    ['주고받는 몫이 한쪽으로 쏠릴 때 엇갈리기 쉬워요', (x) => `${x}님만 계속 챙기는 쪽이 되면, 어느 날 서운함이 한꺼번에 올라오기 쉬워요.`]],
+  rules: [['역할이 분명할 때 일이 빨리 정리되고', (x, y) => `${x}님이 방향을 잡고 ${y}님이 그 안에서 움직일 때 일이 빠르게 정리되기 쉬워요.`],
+    ['한쪽 말이 지적처럼 들릴 때 엇갈리기 쉬워요', (x, y) => `${x}님의 말이 조언이 아니라 지적으로 들리면, ${y}님이 말없이 거리를 두기 쉬워요.`]],
 };
 
 // ─── 계산 ────────────────────────────────────────────────
@@ -124,7 +206,7 @@ export function nextMonths(r, today) {
     try { fl = periodFlow(r, block, 'month'); } catch { /* */ }
     return {
       y: p.termStart.y, m: p.termStart.m, d: p.termStart.d,
-      gz: p.ruling, score: block.areas?.총운?.score ?? null, theme: fl?.theme ?? '', seat: fl?.seat ?? '',
+      gz: p.ruling, score: block.areas?.총운?.score ?? null, theme: fl?.theme ?? '', seat: fl?.seat ?? '', god: fl?.god ?? '',
       // 그달을 좋게 본 체계 수 / 값을 낸 체계 수(forecast.js synthesizeAreas) — 근거 칸이 "체계 종합"을 보여 준다
       agree: block.agreement ?? null,
     };
@@ -136,12 +218,20 @@ function cardNature(r, d) {
   const ds = r.chart.dayStem;
   const level = usefulGod(r.chart).strength.level;
   const LV = { 신약: '돕는 기운보다 쓰는 기운이 많음', 신강: '쓰는 기운보다 돕는 기운이 많음', 중화: '돕는 기운과 쓰는 기운이 비슷함' };
+  // 결 — 엔진이 고른 성향 문장(드물고 여러 체계가 겹치는 순)의 결. 첫 결이 제목·장면을, 다른 결 하나가 덧붙는 문장을 정한다
+  const lines = [...d.know.p.slice(0, 3), ...d.know.work.slice(0, 1)].filter(Boolean);
+  const themes = lines.flatMap(themesIn);
+  const main = themes[0] ?? 'none';
+  const second = themes.find((k) => k !== main && OPPOSITE[main] !== k && OPPOSITE[k] !== main && NATURE_SECOND[k]);
+  const [title, scene] = NATURE_SCENE[main] ?? NATURE_SCENE.none;
   return card({
     q: '내 사주는 어떤 방식으로 풀리는가',
-    a: d.know.p[0],
-    body: para([d.know.p.slice(1, 3).join(' '), d.know.work[0]]),
+    a: title,
+    body: para([scene, second ? NATURE_SECOND[second] : '']),
+    // 엔진이 고른 원문은 펼쳐 보는 칸에 — 제목·장면이 그 문장의 결에서 나왔다
+    more: lines.length ? `<div class="sz-src"><b>엔진이 고른 풀이</b>${para(lines.slice(0, 3))}</div>` : '',
     basis: basis(stemChip(ds), `사주 일간 ${STEMS[ds]}(${STEMS_KR[ds]}) · ${level}`, `나를 뜻하는 글자 · ${LV[level] ?? ''}`,
-      fromOf(d, [d.know.p.slice(0, 3), d.know.work[0]])),
+      fromOf(d, [lines])),
   });
 }
 
@@ -173,8 +263,8 @@ function cardMonths(r, months) {
   return card({
     q: '앞으로 열두 달, 움직일 달과 멈춰야 할 달',
     a: `${label(top)}에 흐름이 가장 강하게 움직여요`,
-    body: `<h4 class="sz-h">움직일 달</h4>${items(byTime(good).map((x) => [`${label(x)} · ${x.d}일부터`, x.theme]))}`
-      + (bad.length ? `<h4 class="sz-h">숨 고를 달</h4>${items(byTime(bad).map((x) => [`${label(x)} · ${x.d}일부터`, x.theme]))}` : ''),
+    body: `<h4 class="sz-h">움직일 달</h4>${items(grouped(byTime(good), (x) => x.theme))}`
+      + (bad.length ? `<h4 class="sz-h">숨 고를 달</h4>${items(grouped(byTime(bad), (x) => x.theme))}` : ''),
     key: '달의 기운은 달력의 1일이 아니라 절기가 바뀌는 날(대개 5~8일)부터 움직여요.',
     // 달 고르기는 체계 종합 점수다 — 사주 월주는 그달의 결(문장)만 정한다
     basis: basis(stemChip(top.gz.stem) + branchChip(top.gz.branch), `${label(top)} · 체계 종합 점수가 가장 높은 달`,
@@ -182,6 +272,29 @@ function cardMonths(r, months) {
         `그달의 결은 사주 ${top.gz.kr}월(${top.gz.hanja}月) · ${godLine(r, top.gz.stem, top.gz.branch)}`].filter(Boolean).join(' · ')),
   });
 }
+
+/**
+ * 달 목록 — 같은 설명이 붙는 달은 한 줄로 묶는다("2027년 3월 · 5월"). 같은 십신이 든 달은 같은 문장이라 되풀이됐다
+ * @returns {Array<[label, text]>}
+ */
+function grouped(months, textOf) {
+  const out = [];
+  for (const x of months) {
+    const t = textOf(x);
+    const label = `${x.y}년 ${x.m}월 · ${x.d}일부터`;
+    const hit = t && out.find((o) => o[1] === t);
+    if (hit) hit[0] += `, ${x.y}년 ${x.m}월`;
+    else out.push([label, t]);
+  }
+  return out.map(([l, t]) => [l.replace(/ · \d+일부터, /, ', '), t]);
+}
+
+/** 그달 두드러지는 쪽 — 그달 천간이 그 사람에게 어떤 기운인지(periodFlow god)를 생활 말로 */
+const MONTH_TOPIC = {
+  비견: '각자 자기 일에 힘이 실리는', 겁재: '돈이 나가거나 서로 견주기 쉬운', 식신: '같이 먹고 놀며 쉬기 좋은',
+  상관: '하고 싶은 말이 많아지는', 편재: '밖으로 다니며 돈이 움직이는', 정재: '차근차근 정리하고 계산하기 좋은',
+  편관: '바깥일 압박이 커지는', 정관: '약속과 규칙을 챙기게 되는', 편인: '혼자 생각할 시간이 필요한', 정인: '배우고 돌보기 좋은',
+};
 
 function strongestGroup(r) {
   const g = tenGodDistribution(r.chart.pillars, r.chart.dayStem).groups;
@@ -293,7 +406,7 @@ function cardEvents(r) {
     q: '앞으로 마주할 중요한 일',
     a: `${e0.when}, ${e0.title.replace(/일$/, '일이 와요')}`,
     body: up.map((e) => `<div class="sz-ev"><p class="sz-ev-h"><b>${esc(e.when)}</b> ${esc(e.title)}</p>`
-      + `${e.what ? `<p class="rp-t">${esc(e.what)}</p>` : ''}${e.prep ? `<p class="rp-t"><b>대비</b> — ${esc(e.prep)}</p>` : ''}</div>`).join(''),
+      + `${e.what ? `<p class="rp-t">${esc(haeyo(e.what))}</p>` : ''}${e.prep ? `<p class="rp-t"><b>대비</b> — ${esc(haeyo(e.prep))}</p>` : ''}</div>`).join(''),
     // 사건마다 계산이 다르다 — 사주 10년 운과 원국 기둥의 맞물림이면 사주, 분야 시기 창이면 그 분야를 사례로 고른 시기 체계
     // (semantic/timing/policy.js). 예전에는 늘 그해 세운 글자를 붙여, 다른 체계가 고른 해에도 사주가 근거처럼 보였다
     basis: (e0.src ?? []).join() === '사주'
@@ -344,8 +457,52 @@ function pairMonths(rA, rB, today) {
   const a = nextMonths(rA, today); const b = nextMonths(rB, today);
   return a.map((x) => {
     const y = b.find((z) => z.y === x.y && z.m === x.m);
-    return y ? { ...x, score: (x.score + y.score) / 2 } : null;
+    return y ? { ...x, score: (x.score + y.score) / 2, godA: x.god, godB: y.god } : null;
   }).filter(Boolean);
+}
+
+/**
+ * 궁합 첫 카드의 두 순간 — 잘 맞는 순간은 두 사람 성향 문장의 같은 결, 엇갈리는 순간은 반대 결(report.js pairLoveDigest contrast).
+ * 없으면 두 일간의 오행 관계(같음·생·극)로. 같은 결·같은 오행은 두 사람을 뒤집어도 같은 말이라 이름을 붙이지 않는다.
+ * @returns {{good: [string, string], bad: [string, string], from: string}} [제목 조각, 장면]
+ */
+export function pairMoments({ A, B, rA, rB, d }) {
+  const same = d?.contrast?.same ?? [], clash = d?.contrast?.clash ?? [];
+  let good = null, bad = null, goodAxis = null;
+  for (const [a, b] of same) {
+    const k = themesIn(a).find((x) => themesIn(b).includes(x) && PAIR_SAME[x]);
+    if (k) { good = PAIR_SAME[k]; goodAxis = [k, OPPOSITE[k]]; break; }
+  }
+  for (const [a, b] of clash) {
+    const ta = themesIn(a), tb = themesIn(b);
+    // 잘 맞는 순간과 같은 축(예: 둘 다 유연 ↔ 한 사람은 고집)은 한 제목에서 서로 부딪쳐 읽힌다 — 다른 축만
+    const k = ta.find((x) => tb.includes(OPPOSITE[x]) && !goodAxis?.includes(x));
+    if (!k) continue;
+    // PAIR_CLASH 는 fast·firm·out 쪽 이름으로 적혀 있다 — 그 결을 가진 사람이 x
+    const key = PAIR_CLASH[k] ? k : OPPOSITE[k];
+    const [x, y] = key === k ? [A, B] : [B, A];
+    bad = [PAIR_CLASH[key][0], PAIR_CLASH[key][1](x, y)];
+    break;
+  }
+  const from = good || bad ? '두 사람 성향 문장(여러 체계)의 같은 결·반대 결' : '';
+  if (good && bad) return { good, bad, from };
+  // 오행 관계 — 생: x 가 y 를 키움, 극: x 가 y 를 다스림
+  const ea = STEM_ELEMENT[rA.chart.dayStem], eb = STEM_ELEMENT[rB.chart.dayStem];
+  const feeds = (p, q) => (p + 1) % 5 === q, rules = (p, q) => (p + 2) % 5 === q;
+  let rel = 'same', x = A, y = B;
+  if (ea !== eb) {
+    if (feeds(ea, eb)) rel = 'feeds';
+    else if (feeds(eb, ea)) { rel = 'feeds'; x = B; y = A; }
+    else if (rules(ea, eb)) rel = 'rules';
+    else { rel = 'rules'; x = B; y = A; }
+  }
+  const [g, c] = PAIR_ELEMENT[rel];
+  const fill = (t) => (typeof t === 'function' ? t(x, y) : t);
+  return {
+    good: good ?? [g[0], fill(g[1])],
+    bad: bad ?? [c[0], fill(c[1])],
+    from: [from, '두 사람 일간의 오행 관계'].filter(Boolean).join(' · '),
+  };
 }
 
 /**
@@ -360,13 +517,18 @@ export function renderPairSajuReport(pd, { type = '', today } = {}) {
     + (bad.length ? `<h4 class="sz-h">아쉬운 점</h4>${items(bad.map((t) => ['', t]))}` : '');
   const cards = [];
 
-  // 1. 어떤 궁합인가 — 판정·관계. 근거: 두 사람의 일간이 서로에게 무엇인지
+  // 1. 어떤 궁합인가 — 잘 맞기 쉬운 순간 하나와 엇갈리기 쉬운 순간 하나. 궁합 이름(연애형·결혼형·균형형)은 보조 라벨로
+  const moments = pairMoments(pd);
   cards.push(card({
     q: '우리 두 사람은 어떤 궁합인가',
-    a: type || first(d.verdict?.text),
-    body: para([d.verdict?.text, d.relation]),
-    basis: basis(stemChip(dsA) + stemChip(dsB), `일간 ${STEMS[dsA]}(${A}) · ${STEMS[dsB]}(${B})`,
-      `${A}님에게 ${B}님은 ${tenGod(dsA, dsB)} · ${B}님에게 ${A}님은 ${tenGod(dsB, dsA)}`),
+    tag: type,
+    a: `${moments.good[0]}, ${moments.bad[0]}`,
+    body: items([['잘 맞는 순간', moments.good[1]], ['엇갈리기 쉬운 순간', moments.bad[1]]]),
+    key: d.verdict?.text,
+    more: d.relation ? `<div class="sz-src"><b>엔진이 고른 풀이</b>${para([d.relation])}</div>` : '',
+    basis: basis(stemChip(dsA) + stemChip(dsB), `사주 일간 ${STEMS[dsA]}(${A}) · ${STEMS[dsB]}(${B})`,
+      `${A}님에게 ${B}님은 ${tenGod(dsA, dsB)} · ${B}님에게 ${A}님은 ${tenGod(dsB, dsA)}`,
+      [moments.from]),
   }));
 
   // 2. 연애할 때 — 근거: 띠(연지)끼리
@@ -427,11 +589,20 @@ export function renderPairSajuReport(pd, { type = '', today } = {}) {
     const label = (x) => `${x.y}년 ${x.m}월`;
     const top = good[0];
     const rel = (r) => branchRel(r.chart.pillars.day.branch, top.gz.branch);
+    const monthPair = (x) => {
+      const a = MONTH_TOPIC[x.godA], b = MONTH_TOPIC[x.godB];
+      if (!a || !b) return '';
+      return x.godA === x.godB ? `두 사람 모두 ${a} 달이에요.` : `${A}님은 ${a} 달, ${B}님은 ${b} 달이에요.`;
+    };
     cards.push(card({
       q: '앞으로 열두 달, 둘이 함께 움직일 달',
       a: `${label(top)}에 두 사람의 흐름이 가장 잘 맞아요`,
-      body: `<h4 class="sz-h">함께 움직일 달</h4>${items(byTime(good).map((x) => [`${label(x)} · ${x.d}일부터`, '중요한 대화·여행·결정을 이달에 잡아 보세요.']))}`
-        + (bad.length ? `<h4 class="sz-h">숨 고를 달</h4>${items(byTime(bad).map((x) => [`${label(x)} · ${x.d}일부터`, '큰 결정은 미루고 서로의 컨디션을 먼저 살피세요.']))}` : ''),
+      // 조언은 묶음마다 한 번만 — 예전에는 달마다 같은 문장("중요한 대화·여행·결정을…")이 되풀이됐다.
+      // 달마다 다른 것은 그달 두 사람에게 두드러지는 쪽(각자의 그달 기운)이라 그것을 쓴다
+      body: `<h4 class="sz-h">함께 움직일 달</h4><p class="rp-t">여행이나 중요한 대화처럼 둘이 함께 정할 일을 잡아 보기 좋은 달이에요.</p>`
+        + items(grouped(byTime(good), monthPair))
+        + (bad.length ? `<h4 class="sz-h">숨 고를 달</h4><p class="rp-t">큰 일정을 정하기 전에 서로의 일정과 생각을 한 번 더 확인해 보세요.</p>`
+          + items(grouped(byTime(bad), monthPair)) : ''),
       key: '두 사람 각자의 달 흐름을 평균해 고른 달이에요.',
       basis: basis(stemChip(top.gz.stem) + branchChip(top.gz.branch), `${label(top)} · ${top.gz.kr}월(${top.gz.hanja}月)`,
         `${A}님 일지와 ${rel(rA)} · ${B}님 일지와 ${rel(rB)}`),
@@ -458,7 +629,7 @@ export function renderPairSajuReport(pd, { type = '', today } = {}) {
       q: '앞으로 두 사람이 마주할 중요한 일',
       a: `${up[0].when}, ${up[0].title.replace(/일$/, '일이 와요')}`,
       body: up.map((e) => `<div class="sz-ev"><p class="sz-ev-h"><b>${esc(e.when)}</b> ${esc(e.title)}</p>`
-        + `${e.what ? `<p class="rp-t">${esc(e.what)}</p>` : ''}${e.prep ? `<p class="rp-t"><b>대비</b> — ${esc(e.prep)}</p>` : ''}</div>`).join(''),
+        + `${e.what ? `<p class="rp-t">${esc(haeyo(e.what))}</p>` : ''}${e.prep ? `<p class="rp-t"><b>대비</b> — ${esc(haeyo(e.prep))}</p>` : ''}</div>`).join(''),
       basis: basis(stemChip(yp.stem) + branchChip(yp.branch), `${up[0].y}년 · ${yp.kr}년(${yp.hanja}年)`,
         `${A}님 일지와 ${branchRel(PA.day.branch, yp.branch)} · ${B}님 일지와 ${branchRel(PB.day.branch, yp.branch)}`),
     }));

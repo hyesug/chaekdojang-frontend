@@ -40,9 +40,21 @@ const PILLAR_KR = { year: '연지', month: '월지', day: '일지', hour: '시�
 const stemChip = (s) => `<span class="sz-hz el-${STEM_ELEMENT[s]}">${STEMS[s]}</span>`;
 const branchChip = (b) => `<span class="sz-hz el-${BRANCH_ELEMENT[b]}">${BRANCHES[b]}</span>`;
 const elemChip = (e) => `<span class="sz-hz el-${e}">${ELEMENT_HANJA[e]}</span>`;
-function basis(chips, title, sub = '') {
+/**
+ * 근거 칸. from — 이 카드의 문장을 실제로 낸 체계(사전 이름표·시기 체계). 예전 근거 칸은 사주 글자만 보여,
+ * 자미두수·숙요가 낸 문장에도 사주가 근거처럼 붙었다(2026-11-28 사용자 지적). 사주 글자는 그 카드가 사주 계산을 쓸 때만.
+ */
+function basis(chips, title, sub = '', from = []) {
+  const f = [...new Set(from.filter(Boolean))];
   return `<div class="sz-basis"><span class="sz-basis-l">근거</span><span class="sz-chips">${chips}</span>`
-    + `<span class="sz-basis-t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></div>`;
+    + `<span class="sz-basis-t"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}`
+    + `${f.length ? `<small class="sz-from">문장을 낸 체계 · ${esc(f.join(' · '))}</small>` : ''}</span></div>`;
+}
+/** 카드에 실린 사전 문장들을 낸 체계 이름 */
+function fromOf(d, texts) {
+  const out = [];
+  for (const t of texts.flat().filter(Boolean)) for (const l of d?.src?.get(t) ?? []) out.push(l);
+  return [...new Set(out)];
 }
 /** 천간·지지가 나에게 무엇인지 — "천간 정재 · 지지 정관 · 일지와 육합" */
 function godLine(r, stem, branch) {
@@ -63,10 +75,10 @@ function groupSeats(r, group) {
       return { label: `${POS_KR[x.pos[0]]}${x.pos[1]} ${isStem ? STEMS[p.stem] : BRANCHES[p.branch]}`, chip: isStem ? stemChip(p.stem) : branchChip(p.branch) };
     });
 }
-function groupBasis(r, group) {
+function groupBasis(r, group, from = []) {
   const seats = groupSeats(r, group);
-  if (!seats.length) return basis('', `${group}(${GROUP_HANJA[group]}) 0개`, '여덟 글자 겉에는 드러나지 않음');
-  return basis(seats.map((x) => x.chip).join(''), `${group}(${GROUP_HANJA[group]}) ${seats.length}개`, seats.map((x) => x.label).join(' · '));
+  if (!seats.length) return basis('', `사주 ${group}(${GROUP_HANJA[group]}) 0개`, '여덟 글자 겉에는 드러나지 않음', from);
+  return basis(seats.map((x) => x.chip).join(''), `사주 ${group}(${GROUP_HANJA[group]}) ${seats.length}개`, seats.map((x) => x.label).join(' · '), from);
 }
 
 // ─── 카드 틀 ─────────────────────────────────────────────
@@ -113,6 +125,8 @@ export function nextMonths(r, today) {
     return {
       y: p.termStart.y, m: p.termStart.m, d: p.termStart.d,
       gz: p.ruling, score: block.areas?.총운?.score ?? null, theme: fl?.theme ?? '', seat: fl?.seat ?? '',
+      // 그달을 좋게 본 체계 수 / 값을 낸 체계 수(forecast.js synthesizeAreas) — 근거 칸이 "체계 종합"을 보여 준다
+      agree: block.agreement ?? null,
     };
   }).filter((x) => x.score != null);
 }
@@ -126,7 +140,8 @@ function cardNature(r, d) {
     q: '내 사주는 어떤 방식으로 풀리는가',
     a: d.know.p[0],
     body: para([d.know.p.slice(1, 3).join(' '), d.know.work[0]]),
-    basis: basis(stemChip(ds), `일간 ${STEMS[ds]}(${STEMS_KR[ds]}) · ${level}`, `나를 뜻하는 글자 · ${LV[level] ?? ''}`),
+    basis: basis(stemChip(ds), `사주 일간 ${STEMS[ds]}(${STEMS_KR[ds]}) · ${level}`, `나를 뜻하는 글자 · ${LV[level] ?? ''}`,
+      fromOf(d, [d.know.p.slice(0, 3), d.know.work[0]])),
   });
 }
 
@@ -143,7 +158,7 @@ function cardSeason(r, d) {
       [sn.next ? `${sn.next.from}년(${sn.next.age}세)부터` : '', sn.next?.e?.h],
     ]),
     key: `${sn.cur.from}~${sn.cur.to}년의 흐름이에요.`,
-    basis: dae ? basis(stemChip(dae.stem) + branchChip(dae.branch), `${dae.kr}대운 · ${dae.fromAge}~${dae.toAge}세`, godLine(r, dae.stem, dae.branch)) : '',
+    basis: dae ? basis(stemChip(dae.stem) + branchChip(dae.branch), `사주 ${dae.kr}대운 · ${dae.fromAge}~${dae.toAge}세`, godLine(r, dae.stem, dae.branch)) : '',
   });
 }
 
@@ -161,7 +176,10 @@ function cardMonths(r, months) {
     body: `<h4 class="sz-h">움직일 달</h4>${items(byTime(good).map((x) => [`${label(x)} · ${x.d}일부터`, x.theme]))}`
       + (bad.length ? `<h4 class="sz-h">숨 고를 달</h4>${items(byTime(bad).map((x) => [`${label(x)} · ${x.d}일부터`, x.theme]))}` : ''),
     key: '달의 기운은 달력의 1일이 아니라 절기가 바뀌는 날(대개 5~8일)부터 움직여요.',
-    basis: basis(stemChip(top.gz.stem) + branchChip(top.gz.branch), `${label(top)} · ${top.gz.kr}월(${top.gz.hanja}月)`, godLine(r, top.gz.stem, top.gz.branch)),
+    // 달 고르기는 체계 종합 점수다 — 사주 월주는 그달의 결(문장)만 정한다
+    basis: basis(stemChip(top.gz.stem) + branchChip(top.gz.branch), `${label(top)} · 체계 종합 점수가 가장 높은 달`,
+      [top.agree?.total ? `체계 ${top.agree.total}개 가운데 ${top.agree.good}개가 좋게 봄` : '',
+        `그달의 결은 사주 ${top.gz.kr}월(${top.gz.hanja}月) · ${godLine(r, top.gz.stem, top.gz.branch)}`].filter(Boolean).join(' · ')),
   });
 }
 
@@ -178,7 +196,10 @@ function cardCareer(r, d) {
     q: '결국 나는 어떤 일로 자리를 잡는가',
     a: a ? a.replace(/[.]$/, '') : '',
     body: para([roles?.lead ? d.know.work[0] : d.know.work[1]]) + (roles?.basis ? `<p class="sz-note">${esc(roles.basis)}</p>` : ''),
-    basis: groupBasis(r, strongestGroup(r)),
+    // 직업 이름은 사례로 검증된 체계(자미두수·육임·숙요 등)가 낸 것 — 그 체계를 근거로. 없으면 사주 십신 무리
+    basis: d.careerSource
+      ? basis('', `잘 맞는 직업을 짚은 체계 · ${d.careerSource.split('·').join(' · ')}`, '여러 체계가 함께 짚은 직업을 앞에', fromOf(d, [roles?.lead ? d.know.work[0] : d.know.work[1]]))
+      : groupBasis(r, strongestGroup(r), fromOf(d, [roles?.lead ? d.know.work[0] : d.know.work[1]])),
   });
 }
 
@@ -190,7 +211,7 @@ function cardMoney(r, d) {
       ['', d.direction.earn.slice(1).join(' ') || d.direction.earn[0].slice(first(d.direction.earn[0]).length).trim()],
       ['돈을 쓰는 습관', d.know.spend[0]],
     ]),
-    basis: groupBasis(r, '재성'),
+    basis: groupBasis(r, '재성', fromOf(d, [d.direction.earn, d.know.spend[0]])),
   });
 }
 
@@ -214,8 +235,9 @@ function cardNoble(r, d, months) {
       ['사람의 도움이 붙기 쉬운 해', years.length ? `${years.map((y) => `${y}년`).join(', ')} — 막힐 때 혼자 풀지 말고 아는 사람에게 먼저 물어보세요.` : ''],
       ['가까이는', soon.length ? `${soon.slice(0, 2).join(', ')}에 소개·연결이 붙기 쉬워요.` : ''],
     ]),
-    basis: basis(set.map(branchChip).join(''), `천을귀인 · 일간 ${STEMS[r.chart.dayStem]} 기준 ${set.map((b) => BRANCHES[b]).join('·')}`,
-      seats.length ? `명반 안 ${seats.map((k) => `${PILLAR_KR[k]} ${BRANCHES[P[k].branch]}`).join(' · ')}` : '명반 안에는 없고 해와 달로 들어옴'),
+    basis: basis(set.map(branchChip).join(''), `사주 천을귀인 · 일간 ${STEMS[r.chart.dayStem]} 기준 ${set.map((b) => BRANCHES[b]).join('·')}`,
+      seats.length ? `명반 안 ${seats.map((k) => `${PILLAR_KR[k]} ${BRANCHES[P[k].branch]}`).join(' · ')}` : '명반 안에는 없고 해와 달로 들어옴',
+      fromOf(d, [d.direction.drawn[0]])),
   });
 }
 
@@ -236,7 +258,7 @@ function cardLuck(r, d) {
     ]),
     key: u.settled ? '' : '억부와 계절이 가리키는 기운이 갈려, 평생의 색이 아니라 지금 기준의 후보예요.',
     basis: basis(elemChip(u.yong) + (u.hee != null ? elemChip(u.hee) : ''),
-      `용신 ${ELEMENTS[u.yong]}(${ELEMENT_HANJA[u.yong]})${u.hee != null ? ` · 희신 ${ELEMENTS[u.hee]}(${ELEMENT_HANJA[u.hee]})` : ''}`,
+      `사주 용신 ${ELEMENTS[u.yong]}(${ELEMENT_HANJA[u.yong]})${u.hee != null ? ` · 희신 ${ELEMENTS[u.hee]}(${ELEMENT_HANJA[u.hee]})` : ''}`,
       u.settled ? '억부와 조후가 같은 쪽' : '억부와 조후가 갈려 지금 기준 후보'),
   });
 }
@@ -255,7 +277,7 @@ function cardDont(r, d) {
       ...xs.slice(1, 3).map((t) => ['', t]),
       [sn?.cur?.e?.c ? `${sn.cur.from}~${sn.cur.to}년에는` : '', sn?.cur?.e?.c],
     ]),
-    basis: u?.gi != null ? basis(elemChip(u.gi), `기신 ${ELEMENTS[u.gi]}(${ELEMENT_HANJA[u.gi]})`, '넘치면 흐름을 막는 기운') : '',
+    basis: u?.gi != null ? basis(elemChip(u.gi), `사주 기신 ${ELEMENTS[u.gi]}(${ELEMENT_HANJA[u.gi]})`, '넘치면 흐름을 막는 기운', fromOf(d, [xs.slice(0, 3)])) : '',
   });
 }
 
@@ -272,7 +294,11 @@ function cardEvents(r) {
     a: `${e0.when}, ${e0.title.replace(/일$/, '일이 와요')}`,
     body: up.map((e) => `<div class="sz-ev"><p class="sz-ev-h"><b>${esc(e.when)}</b> ${esc(e.title)}</p>`
       + `${e.what ? `<p class="rp-t">${esc(e.what)}</p>` : ''}${e.prep ? `<p class="rp-t"><b>대비</b> — ${esc(e.prep)}</p>` : ''}</div>`).join(''),
-    basis: basis(stemChip(yp.stem) + branchChip(yp.branch), `${e0.y}년 · ${yp.kr}년(${yp.hanja}年)`, godLine(r, yp.stem, yp.branch)),
+    // 사건마다 계산이 다르다 — 사주 10년 운과 원국 기둥의 맞물림이면 사주, 분야 시기 창이면 그 분야를 사례로 고른 시기 체계
+    // (semantic/timing/policy.js). 예전에는 늘 그해 세운 글자를 붙여, 다른 체계가 고른 해에도 사주가 근거처럼 보였다
+    basis: (e0.src ?? []).join() === '사주'
+      ? basis(stemChip(yp.stem) + branchChip(yp.branch), `${e0.y}년 · 사주 10년 운이 원국과 맞물리는 해`, `그해 ${yp.kr}년(${yp.hanja}年) · ${godLine(r, yp.stem, yp.branch)}`, up.flatMap((e) => e.src ?? []))
+      : basis('', `${e0.y}년 · ${(e0.src ?? []).join('·') || '여러 체계'}의 시기 계산이 높은 구간`, '그 분야의 사례로 고른 시기 체계(검증 중)', up.flatMap((e) => e.src ?? [])),
   });
 }
 

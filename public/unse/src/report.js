@@ -26,6 +26,12 @@ import { yearTimeline } from './reading.js';
 import { j } from './core/josa.js';
 import { timingFor } from './semantic/compose/timing.js';
 import { reportTimingPolicy } from './semantic/timing/policy.js';
+/** 체계 id → 화면 이름(근거 칸) */
+export const SYSTEM_KR = {
+  saju: '사주', jamidusu: '자미두수', astrology: '서양 점성술', astrology_modern: '서양 점성술', astrology_classic: '서양 점성술',
+  vedic: '베딕', juyeok: '주역', yukim: '육임', hongguk: '홍국기문', taeeul: '태을신수', gujeong: '구성학',
+  sukyo: '숙요', tojeong: '토정비결', kabbalah: '수비학', mahabote: '마하보테', thai: '태국 점성술', tarot: '타로',
+};
 import { selectedWindows, selectedSpan, pastWindows, isMarried, PAST_DOMAINS } from './semantic/timing/selected.js';
 import { palaceStars, natureOf, STAR_NATURE } from './semantic/structure/stars.js';
 import { readSpouse, spousePalaceStars, spouseVerdict } from './semantic/structure/spouse.js';
@@ -1003,7 +1009,7 @@ function lifeEventItemsRaw(r) {
         const sex = r.input.isMale || ageOf(y) > 45 ? 'male' : 'female';
         const [title, what, prep] = eventEntry(`${base}|${sex}`)
           ? pickEvent(`${base}|${sex}`, null) : pickEvent(base, SEAT_EVENT[key][kind]);
-        items.push({ y, when: peak ? `${ageOf(y)}세 무렵` : `${ageOf(y)}~${ageOf(y) + 2}세 무렵`, title, what, prep });
+        items.push({ y, when: peak ? `${ageOf(y)}세 무렵` : `${ageOf(y)}~${ageOf(y) + 2}세 무렵`, title, what, prep, src: ['사주'] });
       }
     }
   } catch { /* */ }
@@ -1019,7 +1025,9 @@ function lifeEventItemsRaw(r) {
     if (y < now) continue;
     const key = domain === '건강' ? `health|${weakKey}` : `domain|${domain}|${groupAt(y)}`;
     const [title, what, prep] = pickEvent(key, DOMAIN_EVENT[domain]);
-    items.push({ y, domain, group: groupAt(y), when: `${ageOf(y)}세 무렵`, title, what, prep });
+    // 시기는 그 분야의 시기 체계(semantic/timing/policy.js)가 정했다 — 근거 칸에 그 체계를 적는다
+    items.push({ y, domain, group: groupAt(y), when: `${ageOf(y)}세 무렵`, title, what, prep,
+      src: (reportTimingPolicy(domain)?.systems ?? []).map((id) => SYSTEM_KR[id] ?? id) });
   }
   // 사건마다 그 사람 몫의 말을 붙인다 — 일은 맞는 역할, 돈은 돈을 키우는 방향, 건강은 가장 옅은 기운을 채우는 법
   const roles = careerRoles(r);
@@ -1230,8 +1238,17 @@ function futureDigestRaw(r) {
   const pick = (f, n, keep, skip = 0) => coreField(es, f, n, skip, keep).map((x) => x.text);
   const careful = pick('c', 3);
   const roles = careerRoles(r);
+  // 문장 → 그 문장을 낸 체계(사전 이름표). 화면 카드의 근거 칸이 "이 문장을 누가 말했나"를 보여 주는 데 쓴다 —
+  // 예전 근거 칸은 사주 글자만 보여, 자미두수·숙요가 낸 문장에도 사주가 근거처럼 붙었다(2026-11-28 사용자 지적)
+  const src = new Map();
+  for (const e of es) for (const f of ['p', 'w', 'm', 'r', 'c']) {
+    const t = e.entry?.[f];
+    if (t) (src.get(t) ?? src.set(t, new Set()).get(t)).add(e.label);
+  }
   return {
     hasDict: es.length > 0,
+    src,
+    careerSource: roles.source,
     season: seasonNow(r),
     direction: {
       // 직업 분야와 맞는 일을 한 칸으로 — 두 칸으로 나눠 두니 서로 다른 말을 했다
@@ -1634,7 +1651,7 @@ export function pairLoveDigest(rA, rB, A, B, v, { married = false } = {}) {
 const SAVE = /모으|모읍|지키|계획|저축|아끼|안정|꾸준/;
 const GROW = /투자|불리|과감|크게|기회|사업|벌|수입이 늘|확장/;
 const CARE = /배려|돌봄|보살|챙기|헌신|공감|따뜻/;
-function homeAdvice(rA, rB, A, B, esA, esB) {
+export function homeAdvice(rA, rB, A, B, esA, esB) {
   const lines = (es, f, n) => coreField(es, f, n).map((x) => x.text);
   const moneyText = (r, es) => [...lines(es, 'm', 4), ...(() => { const e = ziweiPalaceEntry(r, 'money'); return e ? [e.h, e.g] : []; })()];
   const lean = (r, es) => { const t = moneyText(r, es); return t.filter((x) => SAVE.test(x)).length - t.filter((x) => GROW.test(x)).length; };
@@ -1662,7 +1679,7 @@ function homeAdvice(rA, rB, A, B, esA, esB) {
   else if (dh <= 2) work = '두 사람 모두 일을 크게 키우기보다 시간 여유를 중시합니다. 안정된 수입 하나와 여유 있는 일 하나로 나누면 편합니다.';
   else work = `둘 다 일하되, ${lo}님은 시간을 조절할 수 있는 일을 고르면 집안이 편합니다.`;
 
-  return [['재산은 이렇게 모으면 좋습니다', money], ['육아는 누가', kids], ['둘 다 일할까', work]];
+  return Object.assign([['재산은 이렇게 모으면 좋습니다', money], ['육아는 누가', kids], ['둘 다 일할까', work]], { stats: { la, lb, ca, cb, da, db } });
 }
 
 /** 궁합 사건 장의 본문 — 화면이 뜬 뒤 ui.js 가 채운다 */

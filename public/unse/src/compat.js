@@ -16,6 +16,21 @@
  */
 
 import { prepareInput, SYSTEMS } from './engine.js';
+import { COMPAT_BASELINE } from './data/compatBaseline.js';
+
+/**
+ * 체계 점수를 무작위 두 사람 대비(표준편차, 소수 한 자리)로. 기준표가 없으면 null.
+ * 체계마다 잣대가 후하고 박한 정도가 달라 날 점수로 좋음·어려움을 세면 늘 좋다는 체계(토정비결 97% · 타로 100%)가
+ * 개수를 부풀렸다(scripts/build-compat-baseline.mjs). 체계 자신의 판정(verdict)은 그대로 두고, 셀 때만 이 값을 쓴다
+ */
+export function compatZ(id, score) {
+  const b = COMPAT_BASELINE.systems[id];
+  return b?.sd > 0 && score != null ? Math.round(((score - b.mean) / b.sd) * 10) / 10 : null;
+}
+/** 좋음·어려움으로 셀 문턱 — 무작위 두 사람 대비 ±1 표준편차 */
+const COMPAT_CLEAR = 1;
+/** 갈림·쏠림이라고 말할 최소 개수 — 무작위 두 사람 400쌍에서 넷이면 갈림 12% · 좋은 쪽 쏠림 22% · 어려운 쪽 10% */
+export const LEAN_MIN = 4;
 
 /** 점수를 다섯 단계로 나눈다 */
 export function toVerdict(score) {
@@ -53,6 +68,7 @@ export function compareFortune(formA, formB) {
       const r = sys.compare(A.input, B.input);
       r.verdict = r.verdict ?? toVerdict(r.score).label;
       r.tone = toVerdict(r.score).tone;
+      r.z = compatZ(r.id, r.score);
       results.push(r);
     } catch (e) {
       errors.push({ system: sys.meta.name, message: e.message });
@@ -89,33 +105,40 @@ function synthesizeCompat(results, nameA, nameB) {
 
   const buckets = { 좋음: [], 무난: [], 어려움: [] };
   const coreBuckets = { 좋음: [], 무난: [], 어려움: [] };
+  // 좋음·어려움은 무작위 두 사람과 견줘 센다 — 이 두 사람을 그 체계가 보통의 두 사람보다 좋게(박하게) 보는가.
+  // 기준표가 없는 체계는 예전처럼 체계 판정(tone)으로
+  const lean = (r) => (r.z != null ? (r.z >= COMPAT_CLEAR ? 1 : r.z <= -COMPAT_CLEAR ? -1 : 0) : Math.sign(r.tone));
   for (const r of results) {
-    const key = r.tone > 0 ? '좋음' : r.tone < 0 ? '어려움' : '무난';
+    const key = lean(r) > 0 ? '좋음' : lean(r) < 0 ? '어려움' : '무난';
     buckets[key].push(r.name);
     if (CORE.has(r.id)) coreBuckets[key].push(r.name);
   }
 
-  const sorted = [...results].sort((a, b) => b.score - a.score);
-  const best = sorted.slice(0, 3);
-  const worst = sorted.slice(-3).reverse();
+  // 가장 후하게·박하게 본 쪽도 무작위 두 사람 대비로 — 날 점수로 줄 세우면 잣대가 후한 체계가 늘 위에 선다
+  const rel = (r) => r.z ?? (r.score - 50) / 15;
+  const sorted = [...results].sort((a, b) => rel(b) - rel(a));
+  const best = sorted.slice(0, 3).filter((r) => lean(r) > 0);
+  const worst = sorted.slice(-3).reverse().filter((r) => lean(r) < 0);
 
   // 의견이 갈리는가 — 좋다는 쪽과 어렵다는 쪽이 둘 다 두툼하면 그 자체가 결론이다
   const good = buckets['좋음'].length;
   const bad = buckets['어려움'].length;
-  const split = good >= 3 && bad >= 3;
+  // 체계들은 서로 독립에 가까워 우연히도 갈린다 — 셋씩이면 무작위 두 사람의 42%가 '갈림'이었다. 넷씩부터(12%)
+  const split = good >= LEAN_MIN && bad >= LEAN_MIN;
 
   const sentences = [];
 
+  // 좋음·어려움은 "보통의 두 사람보다"다(위 lean). 몇 개로는 쏠렸다고 하지 않는다 — LEAN_MIN 이상일 때만
   sentences.push(
     split
-      ? `열다섯 체계의 의견이 갈립니다. ${good}개는 잘 맞는다 하고 ${bad}개는 어렵다고 합니다. ` +
+      ? `열다섯 체계의 의견이 갈립니다. ${good}개는 보통의 두 사람보다 잘 맞는다 하고 ${bad}개는 더 어렵다고 합니다. ` +
         '이런 조합은 "애매하다"가 아니라 "어떤 면은 아주 잘 맞고 어떤 면은 계속 부딪친다"는 뜻에 가깝습니다. ' +
         '아래에서 어느 쪽이 무엇을 보고 그렇게 말하는지 확인하는 편이 낫습니다.'
-      : good > bad * 2
-      ? `견준 ${results.length}개 체계 가운데 ${good}개가 잘 맞는 조합이라고 봅니다. 크게 어긋나는 지점 없이 서로를 편하게 하는 관계입니다.`
-      : bad > good * 2
-      ? `견준 ${results.length}개 체계 가운데 ${bad}개가 쉽지 않다고 봅니다. 다만 이 잣대들은 대부분 혼인을 전제로 만들어진 것이라 항목이 까다롭습니다. 맞지 않는다기보다 서로 신경 써야 할 지점이 많다는 쪽으로 읽으시는 편이 맞습니다.`
-      : `잘 맞는다는 쪽이 ${good}개, 무난이 ${buckets['무난'].length}개, 쉽지 않다는 쪽이 ${bad}개입니다. 한쪽으로 쏠리지 않은 평범한 분포입니다.`
+      : good >= LEAN_MIN && good > bad * 2
+      ? `견준 ${results.length}개 체계 가운데 ${good}개가 보통의 두 사람보다 잘 맞는 조합이라고 봅니다. 크게 어긋나는 지점 없이 서로를 편하게 하는 관계입니다.`
+      : bad >= LEAN_MIN && bad > good * 2
+      ? `견준 ${results.length}개 체계 가운데 ${bad}개가 보통의 두 사람보다 쉽지 않다고 봅니다. 맞지 않는다기보다 서로 신경 써야 할 지점이 많다는 쪽으로 읽으시는 편이 맞습니다.`
+      : `보통의 두 사람보다 잘 맞는다는 쪽이 ${good}개, 더 어렵다는 쪽이 ${bad}개이고 나머지 ${buckets['무난'].length}개는 보통 수준입니다. 한쪽으로 쏠리지 않은 평범한 분포입니다.`
   );
 
   // 명반을 통째로 보는 넷만 따로 센다. 개수만 보면 잣대가 굵은 체계와
@@ -124,20 +147,20 @@ function synthesizeCompat(results, nameA, nameB) {
   if (coreTotal) {
     sentences.push(
       `이 가운데 명반을 통째로 세우는 네 체계(사주·자미두수·점성술·베딕)만 따로 보면 ` +
-      `잘 맞는다 ${coreBuckets['좋음'].length}, 무난 ${coreBuckets['무난'].length}, ` +
-      `쉽지 않다 ${coreBuckets['어려움'].length}입니다. ` +
+      `보통보다 잘 맞는다 ${coreBuckets['좋음'].length}, 보통 ${coreBuckets['무난'].length}, ` +
+      `보통보다 쉽지 않다 ${coreBuckets['어려움'].length}입니다. ` +
       `잣대가 굵은 쪽이라 개수보다 이쪽을 먼저 보시는 편이 낫습니다.`
     );
   }
 
   if (best.length) {
     sentences.push(
-      `가장 후하게 본 쪽은 ${best.map((r) => r.name).join(', ')}입니다.`
+      `보통의 두 사람보다 이 관계를 가장 후하게 본 쪽은 ${best.map((r) => r.name).join(', ')}입니다.`
     );
   }
-  if (worst.length && worst[0].tone < 1) {
+  if (worst.length) {
     sentences.push(
-      `가장 박하게 본 쪽은 ${worst.map((r) => r.name).join(', ')}입니다. 여기서 지적하는 부분이 실제로 부딪칠 지점일 가능성이 큽니다.`
+      `보통의 두 사람보다 이 관계를 가장 박하게 본 쪽은 ${worst.map((r) => r.name).join(', ')}입니다. 여기서 지적하는 부분이 실제로 부딪칠 지점일 가능성이 큽니다.`
     );
   }
 

@@ -51,6 +51,22 @@ const p2 = (n) => String(n).padStart(2, '0');
  * 무작위 명반의 47%가 고정 구간 '낮음'이었다(scripts/build-area-baseline.mjs).
  * @param {object} block forecastPeriod 결과 · @param {'day'|'month'|'year'} kind
  */
+/**
+ * 아직 끝나지 않은 절기월만 — 열두 달 표(forecast timeline)는 사주 해 첫 달부터라 11월에 물어도 봄·여름 달이 "고를 달"로 나갔다.
+ * 그 달이 끝나는 때 = 다음 달 절기 시작일(마지막 달은 시작일 + 31일). today 는 {y,m,d}
+ */
+export function liveMonths(timeline = [], today) {
+  if (!today?.y) return timeline;
+  const key = (t) => t.y * 10000 + t.m * 100 + t.d;
+  const now = key(today);
+  return timeline.filter((m, i) => {
+    const next = timeline[i + 1]?.from;
+    if (next?.y) return key(next) > now;
+    const end = new Date(Date.UTC(m.from.y, m.from.m - 1, m.from.d + 31));
+    return key({ y: end.getUTCFullYear(), m: end.getUTCMonth() + 1, d: end.getUTCDate() }) > now;
+  });
+}
+
 function vsUsual(block, kind) {
   const by = { high: [], low: [] };
   for (const a of AREAS) {
@@ -624,7 +640,7 @@ export function buildContext(form, r, f = null) {
     // 연간 평균이 무난해도 특정 절기에는 건강 흐름이 크게 내려갈 수 있다.
     // AI가 연간 점수 하나로 그 저점을 지워버리지 않도록 별도 근거로 준다 — 다만 평소(같은 분야의 명반·날짜 기준선)보다
     // 낮은 달만. 예전에는 열두 달 가운데 낮은 세 달을 늘 실어, 건강이 무난한 사람에게도 "먼저 짚을 구간"이 생겼다
-    const healthLow = f.timeline
+    const healthLow = liveMonths(f.timeline, f.today)
       .filter((m) => m.areas.건강운?.score != null && areaBand('건강운', m.areas.건강운.score, 'month') === 'low')
       .sort((a, b) => a.areas.건강운.score - b.areas.건강운.score)
       .slice(0, 3)
@@ -954,7 +970,8 @@ export function buildCompatContext(formA, formB, c, forecastA = null, forecastB 
   out.push('');
   for (const x of c.results) {
     out.push(`### ${x.name}`);
-    out.push(`${x.verdict} — ${x.headline}`);
+    // 체계 판정은 그 체계의 잣대다(후한 체계·박한 체계가 있다) — 보통의 두 사람과 견준 높이를 함께
+    out.push(`${x.verdict} — ${x.headline}${x.z != null ? ` (무작위 두 사람 대비 ${x.z > 0 ? '+' : ''}${x.z} 표준편차)` : ''}`);
     // 1인 명반과 같은 근거 번호 — 두 사람을 견준 계산값(evidence.js pairLedger 와 같은 번호)
     const folded = foldFacts(x.facts, FACTS_MAX, x.id);
     if (folded) out.push(folded);
@@ -969,21 +986,25 @@ export function buildCompatContext(formA, formB, c, forecastA = null, forecastB 
   }
 
   out.push('## 종합');
-  out.push(`견준 ${s.count}개 가운데 좋게 본 것 ${s.buckets['좋음'].length}개(${s.buckets['좋음'].join(', ') || '없음'}), ` +
-    `무난 ${s.buckets['무난'].length}개(${s.buckets['무난'].join(', ') || '없음'}), ` +
-    `어렵게 본 것 ${s.buckets['어려움'].length}개(${s.buckets['어려움'].join(', ') || '없음'})`);
+  // 좋음·어려움은 체계마다 무작위 두 사람과 견줘 ±1 표준편차 밖인 것만 센다(compat.js) — 날 판정으로 세면 늘 좋다는 체계가 개수를 부풀렸다
+  out.push(`견준 ${s.count}개 가운데 보통의 두 사람보다 좋게 본 것 ${s.buckets['좋음'].length}개(${s.buckets['좋음'].join(', ') || '없음'}), ` +
+    `보통 수준 ${s.buckets['무난'].length}개, ` +
+    `보통보다 어렵게 본 것 ${s.buckets['어려움'].length}개(${s.buckets['어려움'].join(', ') || '없음'})`);
   if (s.coreBuckets) {
     const cb = s.coreBuckets;
-    out.push(`명반을 통째로 세우는 넷(사주·자미두수·점성술·베딕)만 세면 — 좋음 ${cb['좋음'].length} / 무난 ${cb['무난'].length} / 어려움 ${cb['어려움'].length}. 개수만 볼 때는 이쪽을 먼저 볼 것. 요일 하나로 보는 잣대와 여덟 항목을 따지는 잣대가 같은 한 표일 수 없다.`);
+    out.push(`명반을 통째로 세우는 넷(사주·자미두수·점성술·베딕)만 세면 — 보통보다 좋음 ${cb['좋음'].length} / 보통 ${cb['무난'].length} / 보통보다 어려움 ${cb['어려움'].length}. 개수만 볼 때는 이쪽을 먼저 볼 것. 요일 하나로 보는 잣대와 여덟 항목을 따지는 잣대가 같은 한 표일 수 없다.`);
   }
-  if (s.best) out.push(`가장 좋게 보는 곳 — ${s.best.name}: ${s.best.headline}`);
-  if (s.worst) out.push(`가장 어렵게 보는 곳 — ${s.worst.name}: ${s.worst.headline}`);
+  // best·worst 는 상위 셋 배열이다 — 예전에는 한 개로 읽어 "undefined: undefined"가 실렸다
+  if (s.best?.[0]) out.push(`보통의 두 사람보다 가장 좋게 보는 곳 — ${s.best[0].name}: ${s.best[0].headline}`);
+  if (s.worst?.[0]) out.push(`보통의 두 사람보다 가장 어렵게 보는 곳 — ${s.worst[0].name}: ${s.worst[0].headline}`);
   if (s.summary?.length) out.push(`요약 — ${s.summary.join(' ')}`);
   out.push('');
 
   // 궁합은 관계의 성질이고, 결혼 시기는 각자에게 들어오는 흐름을 겹쳐야 한다.
   // 같은 절기 순서의 월별 점수를 나란히 놓아 둘 다 편한 달만 추린다.
   if (forecastA && forecastB) {
+    // 이미 지난 달은 고를 달이 아니다(liveMonths) — 두 사람 표는 같은 절기 순서라 첫째 표로 거른 달을 둘째 표와 맞춘다
+    const live = new Set(liveMonths(forecastA.timeline, forecastA.today).map((m) => m.from));
     const months = forecastA.timeline.map((a, i) => {
       const b = forecastB.timeline[i];
       return {
@@ -992,17 +1013,17 @@ export function buildCompatContext(formA, formB, c, forecastA = null, forecastB 
         b: b?.score ?? 50,
         together: a.score + (b?.score ?? 50),
       };
-    });
-    const best = months.slice().sort((a, b) => b.together - a.together).slice(0, 3);
-    const careful = months.slice().sort((a, b) => a.together - b.together).slice(0, 3);
+    }).filter((m) => live.has(m.from));
+    const best = months.slice().sort((a, b) => b.together - a.together).slice(0, Math.min(3, Math.ceil(months.length / 2)));
+    const careful = months.slice().sort((a, b) => a.together - b.together).slice(0, Math.min(3, Math.floor(months.length / 2)));
     const describe = (x) => `${x.from.m}월 ${x.from.d}일 이후 (첫째 ${x.a}, 둘째 ${x.b})`;
 
     // 결혼·출산 시기는 사례 검증에서 떨어져 리포트에서 뺐다(docs/unse/rebuild-result.md) — AI도 같은 기준.
     // 이 표는 "언제 결혼할까"를 점치는 자료가 아니라, 이미 정한 일정을 올해 안에서 고를 때 쓰는 참고다.
     out.push('## 두 사람에게 함께 힘이 실리는 달 — 올해 안에서 일정을 고를 때만 참고');
-    out.push(`기준 연도 ${forecastA.today.y}년. 아래 달은 절기 시작일 기준이다.`);
-    out.push(`두 사람 모두에게 비교적 힘이 실리는 시기: ${best.map(describe).join(' / ')}`);
-    out.push(`두 사람 모두에게 부담이 될 수 있어 피하는 편이 좋은 시기: ${careful.map(describe).join(' / ')}`);
+    out.push(`기준 연도 ${forecastA.today.y}년. 아래 달은 절기 시작일 기준이고, 이미 지난 달은 뺐다(남은 달 ${months.length}개).`);
+    out.push(`두 사람 모두에게 비교적 힘이 실리는 시기: ${best.map(describe).join(' / ') || '올해 남은 달 없음'}`);
+    out.push(`두 사람 모두에게 부담이 될 수 있어 피하는 편이 좋은 시기: ${careful.map(describe).join(' / ') || '없음'}`);
     out.push('결혼·출산을 몇 년·몇 월에 하게 되는지 예측하는 데 쓰지 말 것(이 사이트의 사례 검증을 통과하지 못했다). 상견례·식장 예약처럼 두 사람이 이미 하기로 한 일의 날짜를 올해 안에서 고를 때만 이 표를 쓸 것.');
     out.push('');
 

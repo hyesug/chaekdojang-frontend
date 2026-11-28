@@ -579,14 +579,12 @@ export function buildContext(form, r, f = null) {
   // 모델이 "열다섯 중 일곱이 인내"처럼 한 낱말로 체계를 끌어모았다(외부 검증 11~14번).
   // 합산 오행도 셈법이 다른 체계를 그냥 더한 것이라 사주 오행과 어긋나 보인다.
   out.push('체계끼리 공통점을 말할 때는 꼬리표를 세지 말고, 각 체계의 계산값(궁·별·괘·배치)이 그 뜻을 실제로 가리키는지 하나씩 확인한다. 오행은 사주 줄의 값만 쓴다.');
-  out.push(
-    '기질 ' +
-    Object.entries(s.traits)
-      .map(([k, v]) => `${k}${v.value >= 0 ? '+' : ''}${v.value}`)
-      .join(' ') +
-    '  (−1~+1, 0이 중립)'
-  );
-  out.push(`영역 ${s.ranked.map((d) => `${d.key}${d.score}`).join(' ')}  (0~100, 50이 보통)`);
+  // 날 값은 싣지 않는다 — 기질은 다섯 축 모두 평균이 양(+)이고("0이 중립"이 아니었다), 영역은 평균 48~57 · 표준편차 2~3에
+  // 건강이 무작위 명반의 96%에서 꼴찌였다(체계들의 계산식이 건강을 늘 낮게 낸다). 명반 평균 대비(표준편차)만 싣는다(data/natalBaseline.js)
+  const sz = (z) => (z == null ? '?' : `${z > 0 ? '+' : ''}${z}`);
+  out.push(`기질(명반 평균 대비, 표준편차) ${Object.entries(s.traits).map(([k, v]) => `${k}${sz(v.z)}`).join(' ')}  — ±1.5 밖만 뚜렷, 그 안은 보통`);
+  out.push(`영역(명반 평균 대비, 표준편차) ${s.ranked.slice().sort((a, b) => (b.z ?? 0) - (a.z ?? 0)).map((d) => `${d.key}${sz(d.z)}`).join(' ')}`
+    + '  — ±1 밖만 이 명반에서 두드러진 분야. 영역끼리 날 점수로 순위를 매기지 않는다');
   if (s.summary?.length) out.push(`요약 — ${s.summary.join(' ')}`);
   out.push('');
 

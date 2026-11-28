@@ -12,6 +12,14 @@
 
 import { ELEMENT_NAMES, TRAIT_NAMES, DOMAIN_NAMES } from './systems/_base.js';
 import { j } from './core/josa.js';
+import { NATAL_BASELINE } from './data/natalBaseline.js';
+
+/** 기질이 뚜렷하다고 보는 문턱 — 명반 평균 대비 표준편차 */
+const TRAIT_CLEAR = 1.5;
+/** 명반 평균 대비(표준편차, 소수 한 자리). 기준표가 없으면 null */
+const zOf = (b, v) => (b?.sd > 0 && v != null ? Math.round(((v - b.mean) / b.sd) * 10) / 10 : null);
+/** 기질 값 → 명반 평균 대비. 기준표가 없으면 예전 잣대(|v| ≥ 0.25 가 뚜렷)에 맞춰 v/0.25 × 1.5 */
+const traitZ = (k, v) => zOf(NATAL_BASELINE.traits[k], v) ?? (v / 0.25) * TRAIT_CLEAR;
 
 const TRAIT_POLES = {
   주도: ['따라가는', '이끄는'],
@@ -109,12 +117,15 @@ export function synthesize(results) {
   // ── 문장 만들기 ──
   const sentences = [];
 
+  // 뚜렷한 기질 — 명반 평균 대비 1.5 표준편차 밖(events.js AXIS_CLEAR 와 같은 잣대). 날 값 |v| ≥ 0.25 로 고르면
+  // 다섯 축 모두 평균이 양(+)이라 양쪽 문장만 나갔다(무작위 명반 300개, 주도+ 8% · 주도− 0%, data/natalBaseline.js)
   const strongTraits = Object.entries(traits)
-    .filter(([, v]) => Math.abs(v) >= 0.25)
+    .map(([k, v]) => [k, traitZ(k, v)])
+    .filter(([, z]) => Math.abs(z) >= TRAIT_CLEAR)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
 
-  for (const [k, v] of strongTraits.slice(0, 3)) {
-    sentences.push(TRAIT_SENTENCE[k][v > 0 ? 1 : 0]);
+  for (const [k, z] of strongTraits.slice(0, 3)) {
+    sentences.push(TRAIT_SENTENCE[k][z > 0 ? 1 : 0]);
   }
   if (!strongTraits.length) {
     // '구조'라고 쓰면 앞에 나온 오행 이야기와 어긋나 보인다. 이건 오행이
@@ -198,12 +209,15 @@ export function synthesize(results) {
     traits: Object.fromEntries(
       Object.entries(traits).map(([k, v]) => [k, {
         value: Math.round(v * 100) / 100,
-        pole: TRAIT_POLES[k][v > 0 ? 1 : 0],
+        // 어느 쪽인가도 명반 평균 대비로 — 날 값은 다섯 축 모두 평균이 양(+)이라 거의 모두 같은 쪽이었다
+        pole: TRAIT_POLES[k][traitZ(k, v) > 0 ? 1 : 0],
         strength: Math.abs(v),
+        // 명반 평균 대비(표준편차) — 날 값은 평균이 0이 아니다. 기준표가 없으면 null
+        z: zOf(NATAL_BASELINE.traits[k], v),
       }])
     ),
-    domains,
-    ranked: ranked.map(([k, v]) => ({ key: k, label: DOMAIN_LABEL[k], ...v })),
+    domains: Object.fromEntries(Object.entries(domains).map(([k, v]) => [k, { ...v, z: zOf(NATAL_BASELINE.domains[k], v.score) }])),
+    ranked: ranked.map(([k, v]) => ({ key: k, label: DOMAIN_LABEL[k], ...v, z: zOf(NATAL_BASELINE.domains[k], v.score) })),
     sharedTags,
     soloTags,
     summary: sentences,

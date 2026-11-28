@@ -267,7 +267,9 @@ test('신년운세 설계 — 모양·요청 항목·길이·안전 규칙', () 
   assert.equal(p.asksMonth, true);
   assert.deepEqual(p.requestItems, ['총운', '직업·커리어', '재물']);
   const note = planNote(p, '길이: 일반');
-  for (const s of ['질문 유형: 신년운세', '## 사건 순위표', '## 월별 표', '## 계산 근거표', '## 판정하지 못한 내용과 이유',
+  // 표(월별 표·사건 순위표·근거표)와 '판정하지 못한 내용'은 쓰지 않는다(2026-11-28 — 답이 2분 걸렸다)
+  for (const s of ['## 월별 표', '## 사건 순위표', '## 계산 근거표', '## 판정하지 못한 내용과 이유']) assert.ok(!note.includes(s), `남음: ${s}`);
+  for (const s of ['질문 유형: 신년운세', '## 의사결정 전략',
     '대상 연도 2027년', '- 직업·커리어', '## 신년운세를 쓸 때', 'eclipse → a', 'saju_year·saju_month(rel·triads) → d']) {
     assert.ok(note.includes(s), `빠짐: ${s}`);
   }

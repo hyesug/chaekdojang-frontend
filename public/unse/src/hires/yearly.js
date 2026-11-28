@@ -588,7 +588,7 @@ const TYPE_HEAD = {
 export function formatYearly(Y, entries) {
   const out = [
     `## 신년 시기 계산 — ${Y.year}년 (구조화 데이터)`,
-    '- 한 줄이 계산값 하나다(JSON). 날짜·시각은 한국 시각. 줄 앞 [TM번호]는 계산 근거표에서 인용할 번호다.',
+    '- 한 줄이 계산값 하나다(JSON). 날짜·시각은 한국 시각. 줄 앞 [TM번호]는 계산값의 이름표다(신년운세 답에는 근거표를 쓰지 않으므로 번호를 옮기지 않는다).',
     '- house_placidus = 출생 차트 플라시두스 하우스, house_whole = 홀사인 하우스.',
     ...(Y.unavailable.length ? [`- 미계산: ${Y.unavailable.join(' / ')}`] : []),
   ];

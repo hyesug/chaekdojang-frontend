@@ -273,10 +273,11 @@ test('신년운세 설계 — 모양·요청 항목·길이·안전 규칙', () 
     '대상 연도 2027년', '- 직업·커리어', '## 신년운세를 쓸 때', 'eclipse → a', 'saju_year·saju_month(rel·triads) → d']) {
     assert.ok(note.includes(s), `빠짐: ${s}`);
   }
-  // 분량은 요청 항목 수에 따라 — 셋이면 2,000~2,500자, 여덟이면 4,000~5,000자(2026-11-27 검토)
-  assert.ok(note.includes('본문(표·근거표 제외) 2,000~2,500자(요청 항목 3개)'), note.slice(-400));
-  assert.match(yearlyLength(8), /4,000~5,000자\(요청 항목 8개\)/);
-  assert.match(yearlyLength(1), /1,200~1,500자/);
+  // 분량은 요청 항목 수에 따라 — 셋이면 1,150~1,500자(2026-11-28 사용자: 1분도 길다)
+  assert.ok(note.includes('본문 1,150~1,500자(요청 항목 3개)'), note.slice(-400));
+  // 표를 빼고 사고 깊이를 낮춘 뒤에도 1분 걸려 더 줄였다(2026-11-28 사용자) — 여덟이면 2,400~3,000자
+  assert.match(yearlyLength(8), /2,400~3,000자\(요청 항목 8개\)/);
+  assert.match(yearlyLength(1), /650~900자/);
   assert.doesNotMatch(note, /2,500~3,500/);
   assert.doesNotMatch(note, /길이: 일반/);
   // 공통 지시(캐시됨)와 겹치는 것은 질문마다 다시 싣지 않는다 — 출력 형식 설명·분야별 근거 목록·건강 규칙

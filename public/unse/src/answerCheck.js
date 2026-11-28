@@ -60,8 +60,8 @@ const DISCLAIMER = /확정된 미래|운세로 본 흐름|결과 보장|보장(�
 const MONTH = /(?<![\d.])\d{1,2}\s*월(?!\s*\d{1,2}\s*일)/;
 
 /** 답 길이(이어서 물어보기 앞까지) 기대 범위 — conversation.ts 의 세 단계와 같은 눈금 */
-// 신년운세 분량은 요청 항목 수에 따라 정해진다(prompt.ts yearlyLength: 항목 1개 1,200자 ~ 8개 5,000자 + 표) — 그 폭을 다 담는다
-const LENGTH = { short: [40, 700], normal: [400, 1900], long: [800, 3600], yearly: [1500, 9000] };
+// 신년운세 분량은 요청 항목 수에 따라 정해진다(prompt.ts yearlyLength: 항목 1개 650~900자 ~ 8개 2,400~3,000자, 표 없음) — 그 폭을 다 담는다
+const LENGTH = { short: [40, 700], normal: [400, 1900], long: [800, 3600], yearly: [500, 5000] };
 
 /** 줄 하나를 문장으로. 소수점(1.2°)에서 자르지 않게 마침표 뒤에 빈칸·끝이 올 때만 자른다 */
 function sentences(s) {

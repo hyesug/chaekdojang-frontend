@@ -84,7 +84,8 @@ test('이번 답의 설계에 모양·먼저 볼 근거·길이·분야 규칙�
   assert.match(note, /질문 유형: 영역별 심층 분석 · 분야 직업/);
   assert.match(note, /### ① \(영역\)/);
   assert.match(note, /명반 근거: \[번호\]/);
-  assert.match(note, /## 종합 권고/);
+  assert.match(note, /## 한마디로/);
+  assert.match(note, /## 정리하면/);
   assert.match(note, /자미두수 직업을 보는 자리.*베딕 D1 10궁·D10/);
   assert.match(note, /길이: 심층/);
   assert.match(note, /## 진로·이직 의사결정 해석 규칙/);
@@ -95,7 +96,8 @@ test('이번 답의 설계에 모양·먼저 볼 근거·길이·분야 규칙�
 test('공통 지시문은 줄이고, 분야 규칙은 공통 지시문에서 빠져 질문마다 붙는다', () => {
   assert.ok(SYSTEM.length < 12_000, `SYSTEM ${SYSTEM.length}자`);
   assert.match(SYSTEM, /## 조심하는 말은 한 번만/);          // 리터럴이 끝까지 이어진다
-  assert.match(SYSTEM, /## 근거 번호 — 중요한 근거는 번호로/);
+  assert.match(SYSTEM, /## 근거 번호 — 꼭 필요한 곳에만 조금/);
+  assert.match(SYSTEM, /재미있게 끝까지 읽고/);            // 목표는 이론의 빈틈없음이 아니라 흥미와 쉬움(2026-11-28)
   assert.match(SYSTEM, /여러 체계가 같은 뜻을 가리키는 것 \/ 한 체계만 말하는 것 \/ 서로 어긋나는 것 \/ 자료가 없어 판단할 수 없는 것/);
   assert.doesNotMatch(SYSTEM, /진로·이직 의사결정 해석 규칙|복권 질문에서|행운의 색을 말할 때/);
   for (const t of [SYSTEM, ...Object.values(MODULES), ...Object.values(FORMATS).map((f) => f.body)]) {
@@ -316,10 +318,10 @@ test('사건 판정 설계에 완성도·분야별 후보·출력 형식·판정
   const p = planWith('2027년에 이직하게 될까?', { timeKnown: false });
   const note = planNote(p, lengthHint(p.detail));
   assert.match(note, /질문 유형: 사건 판정/);
-  assert.match(note, /## 입력 완성도 \(코드가 계산 — 첫 줄에 그대로\)\n일부 부족 — 빠진 것: 출생 시각/);
+  assert.match(note, /## 입력 완성도 \(코드가 계산 — [^\n]*답의 첫 줄에 쓰지 않음\)\n일부 부족 — 빠진 것: 출생 시각/);
   assert.match(note, /- 직업: 현 직장 유지 \/ 같은 지역 이직 \/ 타지역 이직 \/ 휴직·독립 등 구조 변화/);
-  assert.match(note, /\| 분야 \| 최우선 시나리오 \| 리딩 신뢰도 \| 2위 시나리오 \| 현실화 조건 \|/);
-  for (const s of ['무슨 일이 가능한가:', '언제 강한가:', '왜 이쪽이 우세한가:', '현실화 조건:', '## 판정하지 못한 것', '## 근거 요약']) assert.ok(note.includes(s), s);
+  assert.match(note, /확신: 높음\/보통\/낮음/);
+  for (const s of ['## 한마디로', '무슨 일이 가능한가:', '언제 강한가:', '현실화 조건:', '## 다른 가능성', '## 운세로 정할 수 없는 것', '## 근거 요약']) assert.ok(note.includes(s), s);
   const m = MODULES.event;
   for (const s of ['리딩 신뢰도', '근소 우세', '현실화 조건 미충족', '"판정 불가"로 끝내지 않습니다', '최우선 시나리오',
     '같은 출생 시각에서 나온 비슷한 신호를 독립된 증거처럼 더하지 않습니다', '단언 등급이 S·A면 높음까지', '진로·이직 의사결정 해석 규칙이 함께 붙으면 그 규칙이 앞섭니다']) {
@@ -345,13 +347,15 @@ test('어느 결과에도 맞는 문장은 빼고, 조건부 판단은 남긴다
   assert.equal(issueSummary(r.issues).filler, 5);
 });
 
-test('사건 판정 답은 입력 완성도·리딩 신뢰도·판정표가 빠지면 기록한다', () => {
+test('사건 판정 답은 확신 한 줄이 빠지면 기록한다(입력 완성도 첫 줄·판정표는 2026-11-28부터 요구하지 않음)', () => {
   const good = check('입력 완성도: 일부 부족 — 빠진 것: 출생 시각\n## 한 줄 결론\n2027년에 직업에서 가장 우세한 사건은 현 직장 유지예요.\n\n| 분야 | 최우선 시나리오 | 리딩 신뢰도 |\n|---|---|---|\n| 직업 | 현 직장 유지 | 보통 |\n\n[이어서 물어보기]\n- 다음 해는?',
     { shape: 'event', detail: 'long', final: true });
   const s = issueSummary(good.issues);
-  for (const k of ['noCompleteness', 'noConfidence', 'noTable', 'noLead', 'preamble']) assert.ok(!s[k], `${k}: ${JSON.stringify(s)}`);
+  for (const k of ['noConfidence', 'noLead', 'preamble']) assert.ok(!s[k], `${k}: ${JSON.stringify(s)}`);
+  const easy = issueSummary(check('## 한마디로\n2027년에 직업에서 가장 눈에 띄는 일은 현 직장 안에서 역할이 커지는 거예요.\n확신: 보통\n\n[이어서 물어보기]\n- 다음 해는?', { shape: 'event', final: true }).issues);
+  for (const k of ['noConfidence', 'noLead']) assert.ok(!easy[k], k);
   const bad = issueSummary(check('## 한 줄 결론\n좋은 쪽이에요.', { shape: 'event', final: true }).issues);
-  for (const k of ['noCompleteness', 'noConfidence', 'noTable']) assert.ok(bad[k], k);
+  assert.ok(bad.noConfidence);
 });
 
 test('사건 판정 화면 — 입력 완성도 줄, 사건 카드 칸, 근거 요약은 작게', () => {

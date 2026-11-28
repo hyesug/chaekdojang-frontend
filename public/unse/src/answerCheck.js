@@ -60,7 +60,7 @@ const DISCLAIMER = /확정된 미래|운세로 본 흐름|결과 보장|보장(�
 const MONTH = /(?<![\d.])\d{1,2}\s*월(?!\s*\d{1,2}\s*일)/;
 
 /** 답 길이(이어서 물어보기 앞까지) 기대 범위 — conversation.ts 의 세 단계와 같은 눈금 */
-const LENGTH = { short: [40, 700], normal: [400, 1900], long: [800, 3600] };
+const LENGTH = { short: [40, 700], normal: [250, 1300], long: [600, 3000] };
 
 /** 줄 하나를 문장으로. 소수점(1.2°)에서 자르지 않게 마침표 뒤에 빈칸·끝이 올 때만 자른다 */
 function sentences(s) {
@@ -143,16 +143,15 @@ function dropReason(s, known) {
 /** 고치지 않고 기록만 하는 모양 검사 */
 function audit(body, tail, o, note) {
   const lines = body.split('\n').filter((l) => l.trim());
-  // 사건 판정은 첫 줄에 입력 완성도가 오고 그다음이 결론이다
+  // 예전 사건 판정 답은 첫 줄에 입력 완성도가 왔다 — 그 꼴이면 다음 줄을 결론으로 본다
   const event = o.shape === 'event';
   const first = (event && COMPLETENESS.test(lines[0] ?? '') ? lines[1] : lines[0]) ?? '';
   if (PREAMBLE.test(first.replace(/^#+\s*/, ''))) note('preamble', false);
   // 단순 사실 답은 소제목 없이 결론부터라 이 검사에서 뺀다
   if ((o.detail ?? 'normal') !== 'short' && o.shape !== 'fact' && first && !LEAD.test(first.trim())) note('noLead', false);
   if (event && o.final) {
-    if (!COMPLETENESS.test(lines[0] ?? '')) note('noCompleteness', false);
-    if (!/리딩 신뢰도/.test(body)) note('noConfidence', false);
-    if (!/^\s*\|.*\|\s*$/m.test(body)) note('noTable', false);
+    // 쉬운 말 개편(2026-11-28): 입력 완성도 첫 줄·판정표는 더 요구하지 않고, 확신 한 줄만 본다
+    if (!/리딩 신뢰도|확신\s*[:：]/.test(body)) note('noConfidence', false);
     if (/(\d{1,3})\s?%\s*(확률|가능성)|확률(은|이)?\s*\d/.test(body)) note('percentConfidence', false);
   }
   if (JARGON.test(body)) note('jargon', false);

@@ -146,8 +146,8 @@ test('복합 질문은 심층, 길이 지시는 세 단계 모두 붙는다(2026
   assert.equal(detailLevel('이직하면 좋은 점은? 나쁜 점은?'), 'long');
   assert.equal(detailLevel('올해 이직해도 될까?'), 'normal');
   assert.match(lengthHint('short'), /2~5문장/);
-  assert.match(lengthHint('normal'), /700~1,200자/);
-  assert.match(lengthHint('long'), /1,200~2,000자.*엇갈리는 근거.*종합/);
+  assert.match(lengthHint('normal'), /400~800자/);
+  assert.match(lengthHint('long'), /900~1,600자.*엇갈리는 부분.*정리/);
 });
 
 test('단순 질문만 고해상도 층별 원자료를 빼고 보낸다 — 담당 체계 읽기·단언 등급은 남긴다', async () => {
@@ -165,9 +165,9 @@ test('답 길이 세 단계와 인과 설명·후속 질문 규칙이 시스템 
   const { readFileSync } = await import('node:fs');
   const P = readFileSync('app/fortune-ai/prompt.ts', 'utf8');
   assert.match(P, /단순\(사실 하나·한 줄 요청\): 소제목 없이 2~5문장/);
-  assert.match(P, /일반: 700~1,200자/);
-  assert.match(P, /심층\(비교·여러 갈래·"자세히"·종합\): 1,200~2,000자/);
-  assert.match(P, /\*\*계산값 → 그 뜻 → 그래서 이 질문에는\*\*/);
+  assert.match(P, /일반: 400~800자/);
+  assert.match(P, /심층\(비교·여러 갈래·"자세히"·종합\): 900~1,600자/);
+  assert.match(P, /\*\*"왜 그렇게 보냐면 → 그래서 당신에게는"\*\*/);
   assert.match(P, /\*\*후속 질문\*\*/);
   assert.doesNotMatch(P, /800~1,500자/);
 });

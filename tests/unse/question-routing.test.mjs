@@ -570,10 +570,10 @@ test('계산에 없는 세부 속성을 만들지 말라는 규칙이 있다 (�
   assert.match(PROMPT, /문맥에 적힌 낱알까지만 씁니다/);
 });
 
-test('답은 결론 3~5문장 뒤 근거 2~4개 꼴이다', () => {
-  assert.match(PROMPT, /## 답의 뼈대 — 결론 먼저, 근거는 추려서/);
-  assert.match(PROMPT, /2~4문장으로 단정해서/);
-  assert.match(PROMPT, /가장 강한 근거 2~4개만/);
+test('답은 한마디로 1~3문장 뒤 이유 1~3개 꼴이다(쉬운 말 개편 2026-11-28)', () => {
+  assert.match(PROMPT, /## 답의 뼈대 — 한마디로 먼저, 이유는 짧게/);
+  assert.match(PROMPT, /답을 1~3문장으로 분명하게/);
+  assert.match(PROMPT, /이유는 가장 강한 것 1~3개만/);
   // 예전의 "다섯~여덟 문단" 규칙이 남아 있으면 새 뼈대와 충돌한다
   assert.ok(!PROMPT.includes('다섯~여덟 문단'), '옛 길이 규칙이 남아 있으면 안 된다');
 });
@@ -693,7 +693,7 @@ test('구성학 월반 — 寅월 중궁은 해 지지로 정하고, 이사 방�
 
 test('인생 계획·로드맵 질문은 여러 분야를 보고, 권고마다 근거·할 일·판단 기준을 붙인다', () => {
   assert.match(PROMPT, /## 인생 계획·로드맵을 물으면/);
-  for (const h of ['## 타고난 원칙', '## 분야별 선택', '## 시기별 로드맵', '## 엇갈리는 근거', '## 종합']) {
+  for (const h of ['## 타고난 무기와 약점', '## 분야별로 보면', '## 시기별 로드맵', '## 정리하면']) {
     assert.ok(PROMPT.includes(h), `빠진 소제목: ${h}`);
   }
   assert.ok(PROMPT.includes('**직업만 다루지 마세요.**'));
@@ -701,7 +701,7 @@ test('인생 계획·로드맵 질문은 여러 분야를 보고, 권고마다 �
   assert.ok(PROMPT.includes("'묻지 않은 축으로 넓히지 마세요'의 예외"));
   // 로드맵 규칙은 질문마다 붙는 '이번 답의 설계'로 옮겼다 — 위치 낱말('위')만 바뀌었다
   assert.ok(PROMPT.includes("'인생 계획·로드맵을 물으면'을 따릅니다"));
-  assert.ok(PROMPT.includes('근거(체계·계산값) → 그 분야에서의 뜻 → 현실에서 할 일 → 하거나 미룰 판단 기준'));
+  assert.ok(PROMPT.includes('오늘이라도 해 볼 수 있는 구체적인 행동 하나'));
   assert.ok(PROMPT.includes('사용자가 말하지 않은 개인 배경'));
   assert.ok(PROMPT.includes("문맥 '연도별' 줄의 \"연도(○○세)\"를 그대로"));
 });

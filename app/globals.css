@@ -199,11 +199,12 @@ button.rounded-full, a.rounded-full { border-radius: var(--radius-md); }
 @layer components {
 .stamp-mark {
   display: inline-flex; align-items: center; justify-content: center;
-  /* 도장은 꽉 찬 사각 낙관: 주 색상 면 위에 흰 글자 */
-  width: 2rem; height: 2rem; border-radius: 9px;
-  background: var(--color-primary); color: #fff;
-  font-family: var(--font-serif); font-size: 0.95rem; font-weight: 700; line-height: 1;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%), 0 1px 2px color-mix(in srgb, var(--color-primary) 30%, transparent);
+  /* 도장은 찍힌 둥근 인장: 주 색상 원 안쪽에 가는 흰 테, 살짝 기울임 (app/icon.svg 와 같은 모양) */
+  width: 2rem; height: 2rem; border-radius: 999px;
+  background: var(--color-primary); color: #FCFBF7;
+  font-family: var(--font-serif); font-size: 0.9rem; font-weight: 700; line-height: 1;
+  transform: rotate(-8deg);
+  box-shadow: inset 0 0 0 2px var(--color-primary), inset 0 0 0 3px rgb(252 251 247 / 90%);
 }
 
 /* 흰 석고 벽 질감: 이미지 파일 없이 SVG 잡음에 빛을 비춰 오돌토돌한 면을 만든다. */

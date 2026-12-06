@@ -193,6 +193,7 @@ interface MetricEvent {
   sessionId: string;
   path: string;
   referrer: string | null;
+  referrerLabel?: string | null;
   durationMs: number;
   device: string | null;
   deviceId: string | null;
@@ -254,6 +255,13 @@ interface AdminAuditLog {
   targetId: number | null;
   summary: string;
   createdAt: string;
+}
+
+interface ReferrerSummary {
+  label: string;
+  todayViews: number;
+  last7DaysViews: number;
+  last30DaysViews: number;
 }
 
 interface DashboardSummary {
@@ -604,21 +612,8 @@ function getSearchKeyword(value: string) {
   }
 }
 
-function referrerLabel(referrer: string | null) {
-  if (!referrer) return "직접 방문";
-  if (referrer === "chaekdojang://invite/kakao-reading-group") return "카카오 독서모임 초대 유입";
-  if (referrer === "chaekdojang://invite/reading-group-link") return "독서모임 초대 링크 유입";
-  try {
-    const host = new URL(referrer).hostname.replace(/^www\./, "");
-    if (host.includes("brunch")) return "브런치";
-    if (host.includes("google")) return "구글";
-    if (host.includes("naver")) return "네이버";
-    if (host.includes("instagram")) return "인스타그램";
-    if (host.includes("chaekdojang")) return "책도장 내부";
-    return host;
-  } catch {
-    return referrer;
-  }
+function referrerLabel(event: MetricEvent) {
+  return event.referrerLabel || event.referrer || "직접 방문";
 }
 
 function suspiciousType(uri: string, status?: number) {
@@ -854,6 +849,7 @@ export default function AdminPage() {
   const [creditAdjusting, setCreditAdjusting] = useState(false);
   const [creditMessage, setCreditMessage] = useState("");
   const [dashboardSummary, setDashboardSummary] = useState<DashboardSummary | null>(null);
+  const [referrerSummaries, setReferrerSummaries] = useState<ReferrerSummary[]>([]);
   const [aggregatedSecurity, setAggregatedSecurity] = useState<AggregatedSecurity[]>([]);
   const [publicReadAlerts, setPublicReadAlerts] = useState<PublicReadAlert[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1081,6 +1077,7 @@ export default function AdminPage() {
         nextSecurity,
         nextPublicReadAlerts,
         nextAiCreditStats,
+        nextReferrers,
       ] = await Promise.all([
         fetchAdmin<PageResponse<User>>(getUserSearchPath(0, userFiltersRef.current)),
         fetchFirstPage<Review>("/api/admin/reviews?size=100"),
@@ -1097,6 +1094,7 @@ export default function AdminPage() {
         fetchAdmin<AggregatedSecurity[]>("/api/admin/security/summary"),
         fetchAdmin<PublicReadAlert[]>("/api/admin/security/public-read-alerts"),
         fetchAdmin<AiCreditStatistics>("/api/admin/ai-credits/statistics"),
+        fetchAdmin<ReferrerSummary[]>("/api/admin/analytics/referrers"),
       ]);
       const nextContentLookups = await fetchContentLookups(nextMetrics, nextReviews, nextStats ?? []);
       setUsers(nextUsers?.content ?? []);
@@ -1118,6 +1116,7 @@ export default function AdminPage() {
       setAggregatedSecurity(nextSecurity ?? []);
       setPublicReadAlerts(nextPublicReadAlerts ?? []);
       setAiCreditStats(nextAiCreditStats);
+      setReferrerSummaries(nextReferrers ?? []);
     } finally {
       setLoading(false);
     }
@@ -1496,14 +1495,6 @@ export default function AdminPage() {
     event.eventType === "page_view" && Boolean(getReviewPath(event.path))
   ).length;
 
-  const referrerSummaries = Array.from(todayVisibleMetrics.reduce((map, event) => {
-    if (event.eventType === "page_view") {
-      const key = referrerLabel(event.referrer);
-      map.set(key, (map.get(key) ?? 0) + 1);
-    }
-    return map;
-  }, new Map<string, number>()).entries()).sort((a, b) => b[1] - a[1]).slice(0, 5);
-
   const impactfulSecurityEvents = filteredSecurityEvents.filter((item) => {
     const info = classifyErrorLike(item.method, item.uri, item.status);
     return info.userImpactLikely;
@@ -1862,12 +1853,27 @@ export default function AdminPage() {
                       <p className="font-medium text-brown-800">오늘 책 검색</p>
                       <p className="mt-1 text-2xl font-bold text-brown-900">{dashboardSummary?.todayBookSearches ?? todaySearchCount}</p>
                     </div>
-                    {referrerSummaries.map(([label, count]) => (
-                      <div key={label} className="flex items-center justify-between rounded-xl bg-cream-50 px-3 py-2">
-                        <p className="text-sm text-brown-700">{label}</p>
-                        <p className="text-sm font-bold text-brown-700">{count}회</p>
+                    <div>
+                      <div className="flex items-center justify-between px-3 text-xs text-brown-400">
+                        <p>유입 경로 · 페이지 조회</p>
+                        <p className="grid grid-cols-3 gap-3 text-right"><span>오늘</span><span>7일</span><span>30일</span></p>
                       </div>
-                    ))}
+                      <div className="mt-1 max-h-80 space-y-1 overflow-y-auto">
+                        {referrerSummaries.length === 0 ? (
+                          <p className="rounded-xl bg-cream-50 px-3 py-2 text-sm text-brown-400">최근 30일 유입 기록이 없습니다.</p>
+                        ) : referrerSummaries.map((item) => (
+                          <div key={item.label} className="flex items-center justify-between gap-3 rounded-xl bg-cream-50 px-3 py-2">
+                            <p className="min-w-0 truncate text-sm text-brown-700" title={item.label}>{item.label}</p>
+                            <p className="grid shrink-0 grid-cols-3 gap-3 text-right text-sm text-brown-700">
+                              <span className="font-bold">{item.todayViews}</span>
+                              <span>{item.last7DaysViews}</span>
+                              <span>{item.last30DaysViews}</span>
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="mt-2 px-1 text-xs text-brown-300">리퍼러가 없는 방문은 직접 방문으로 셉니다. AI 앱에서 온 방문이 섞일 수 있습니다.</p>
+                    </div>
                   </div>
                 </section>
 
@@ -2364,7 +2370,7 @@ export default function AdminPage() {
                       </p>
                       <p className="mt-2 break-all font-mono text-xs text-brown-400">{normalizePath(event.path)}</p>
                       <p className="mt-2 text-xs text-brown-300">
-                        체류 {formatDuration(event.durationMs)} · 유입 {referrerLabel(event.referrer)}
+                        체류 {formatDuration(event.durationMs)} · 유입 {referrerLabel(event)}
                       </p>
                     </div>
                     <div className="shrink-0 text-left text-xs text-brown-300 sm:text-right">

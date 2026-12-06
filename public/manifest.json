@@ -4,8 +4,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#6E4A36",
+  "background_color": "#FCFBF7",
+  "theme_color": "#C2410C",
   "icons": [
     {
       "src": "/chaekdojang-logo-192.png",

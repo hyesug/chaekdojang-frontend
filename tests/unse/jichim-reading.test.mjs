@@ -120,7 +120,7 @@ test('주변 사람(비슷한 나이) 열 명 — 종합 점수가 한 구간에
   assert.ok(new Set(totals).size >= 8, totals.join(','));
 });
 
-test('제목은 세운 십신 × 분야 조합 — 주변 사람 열 명이 같은 제목을 셋 이상 받지 않는다', () => {
+test('제목은 유년 명궁(원국 궁 × 주성), 시각 모르면 세운 십신 × 분야 — 주변 사람 열 명이 같은 제목을 셋 이상 받지 않는다', () => {
   const titles = [[1988, 6, 9, 1], [1997, 5, 15, 11], [1993, 4, 7, 17], [1989, 5, 17, 19], [1992, 2, 7, 17],
     [1994, 7, 14, 5], [1991, 10, 1, 4], [1994, 9, 1, 9], [1997, 7, 3, 14], [1998, 4, 26, 0]]
     .map(([year, month, day, hour], i) => buildReport(readFortune({ name: 'x', gender: i % 2 ? 'male' : 'female', year, month, day, hour, minute: 0, birthPlace: '대전', homePlace: '대전' }, { now: NOW })).title);
@@ -133,4 +133,15 @@ test('용신 — 필요한 기운이 든 달과 넘치는 기운이 든 달이 �
   const S = collectSignals(rB);
   const texts = S.months.flatMap((m) => m.signals.map((s) => s.text));
   assert.ok(texts.some((t) => /^필요한 (나무|불|흙|쇠|물) 기운이 들어와 /.test(t)) || texts.some((t) => /^넘치는 /.test(t)), '용신 문장 없음');
+});
+
+test('그 사람에게만 해당하는 신호 — 대운 10년 바탕과 자미 유년 명궁이 풀이·제목에 들어간다(2026-12-08)', () => {
+  const S = collectSignals(rA);
+  assert.ok(S.daeun?.god, '대운 없음');
+  assert.ok(S.period.some((s) => /^지금 지나는 10년은 /.test(s.text)), '대운 문장 없음');
+  assert.ok(S.yearPalace?.palace, '유년 명궁 없음');
+  assert.ok(S.period.some((s) => /^올해는 .+ 중심/.test(s.text)), '유년 명궁 문장 없음');
+  // 시각을 모르면 유년 명궁은 쓰지 않는다
+  const noTime = readFortune({ ...A, hour: undefined, minute: undefined, timeKnown: false }, { now: NOW });
+  if (noTime.input.timeKnown === false) assert.equal(collectSignals(noTime).yearPalace, null);
 });

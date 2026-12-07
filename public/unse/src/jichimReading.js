@@ -526,13 +526,15 @@ const sentence = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
 const tagged = (all, s, when = true) => ({ text: `${when && s.when ? `${whenText(s.when)} ` : ''}${s.text}`, tag: strengthOf(all, s) });
 
 function monthRows(S) {
+  let prevTitle = '';
   return S.months.map((m, i) => {
     const sig = uniq(m.signals);
     const all = m.signals;
     const score = curve(net(all, sig), 4);
     const godGood = GOD[m.god]?.[1];
     // 제목 — 그 사람에게만 해당하는 신호(대운·용신·원국 자리·사건) 가운데 그달 방향과 맞는 것이 먼저, 없을 때만 십신 제목
-    const mine = sig.filter((s) => s.mt && (s.good === (score >= 50))).sort((a, b) => own(a) - own(b) || byRank(all)(a, b))[0];
+    // 바로 앞 달과 같은 제목은 피한다(느린 행성 사건이 몇 달 이어질 때)
+    const mine = sig.filter((s) => s.mt && s.mt !== prevTitle && (s.good === (score >= 50))).sort((a, b) => own(a) - own(b) || byRank(all)(a, b))[0];
     let title = mine?.mt ?? GOD_TITLE[m.god] ?? '';
     if (sig.some((s) => s.strong && !s.mt)) title = '전환점의 달';
     else if (!mine && godGood !== undefined && (score >= 60) !== godGood && Math.abs(score - 50) >= 14) {
@@ -543,6 +545,7 @@ function monthRows(S) {
     const pick = (xs) => xs.sort((a, b) => own(a) - own(b) || byRank(all)(a, b)).slice(0, 2);
     const goods = pick(sig.filter((s) => s.good));
     const bads = pick(sig.filter((s) => !s.good));
+    prevTitle = title;
     const next = S.months[i + 1]?.from;
     const [yy, mm, dd] = m.from.split('-').map(Number);
     const repeat = S.months.some((x, k) => k !== i && Number(x.from.slice(5, 7)) === mm);

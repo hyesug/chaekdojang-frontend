@@ -81,7 +81,7 @@ test('리포트 첫머리는 명반마다 다른 핵심 구조를 세 가지 이
   );
 });
 
-test('개인 화면은 명반 · 오늘/이달 · AI 질문 · 프로필 저장 · 통합 문서를 둔다', async () => {
+test('개인 화면은 명반 · 오늘 · AI 질문 · 프로필 저장 · 통합 문서를 둔다', async () => {
   const ui = await readFile(
     new URL('../../public/unse/src/ui.js', import.meta.url),
     'utf8',
@@ -89,9 +89,10 @@ test('개인 화면은 명반 · 오늘/이달 · AI 질문 · 프로필 저장 
 
   assert.match(ui, /\$\{chartPanel\(r\)\}/);
   const tabs = [...ui.matchAll(/<button type="button"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ['today', 'month']);
+  // 이달·올해 운세 탭은 뺐다(사용자 요청 2026-12-07) — 오늘의 운세만
+  assert.deepEqual(tabs, []);
   assert.match(ui, /오늘의 운세/);
-  assert.match(ui, /이달의 운세/);
+  assert.doesNotMatch(ui, /이달의 운세|data-tab="month"|data-tab="year"/);
   assert.match(ui, /id="profileCard"/);
   // 개인·궁합 모두 명반 풀이(질문 카드)가 해석을, AI는 후속 질문을 맡는다.
   assert.match(ui, /renderJichimPairReading\(people\.a, people\.b,/);
@@ -111,9 +112,9 @@ test('두 패널은 화면에서 내렸고, 붙이더라도 첫 화면을 무겁
   const ui = await readFile(
     new URL('../../public/unse/src/ui.js', import.meta.url), 'utf8');
 
-  // 탭은 오늘·이달(올해 탭은 2026-12-07 사용자 요청으로 뺐다 — 한 해 흐름은 명반 풀이 리포트)
+  // 탭 없이 오늘의 운세만(이달·올해는 2026-12-07 사용자 요청으로 뺐다 — 달·해 흐름은 명반 풀이 리포트)
   const tabs = [...ui.matchAll(/<button type="button"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ['today', 'month']);
+  assert.deepEqual(tabs, []);
 
   // '칸으로 펼쳐 보기'와 '앞일 묻기'는 화면에서 내렸다.
   // 모듈은 남아 있으므로 여기서 고정하는 것은 **화면에 없다**는 사실이다.

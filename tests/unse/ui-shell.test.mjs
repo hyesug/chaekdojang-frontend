@@ -33,7 +33,7 @@ test('계산 시작과 실패는 결과 busy 상태와 첫 입력 오류를 연�
   assert.match(boot, /box\.setAttribute\('aria-busy', 'false'\)/);
 });
 
-test('결과는 사주 명반·오늘/이달·책·명반 풀이·AI 순서로 읽게 한다', async () => {
+test('결과는 사주 명반·오늘의 운세·책·명반 풀이·AI 순서로 읽게 한다', async () => {
   const ui = await read('src/ui.js');
   const personalRender = ui.slice(ui.indexOf('function render(form, r, f)'));
   const pairRender = ui.slice(ui.indexOf('function renderCompat(formA, formB, r)'), ui.indexOf('function render(form, r, f)'));
@@ -44,7 +44,7 @@ test('결과는 사주 명반·오늘/이달·책·명반 풀이·AI 순서로 �
   assert.doesNotMatch(ui, /이달의 날짜 가이드|일자별로 보기/);
   // 사주 명반이 맨 위 → 오늘/이달 → 책 → 명반 풀이 → AI (사용자 요청 2026-11)
   const chart = personalRender.indexOf('${chartPanel(r)}');
-  const tabs = personalRender.indexOf('data-tab="today"');
+  const tabs = personalRender.indexOf("pane('today', true");
   const books = personalRender.indexOf('${renderBookCard(r, f)}');
   const reportAt = personalRender.indexOf('${renderJichimReading(r, form.name');
   const ai = personalRender.indexOf('AI 명반 해석');

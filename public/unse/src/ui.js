@@ -358,7 +358,7 @@ function chartPanel(r) {
 /**
  * 개인 운세 화면.
  *
- * 프로필 저장 → 사주 명반(다른 체계는 접힘) → 오늘/이달 → 내 명반에 어울리는 책 → 명반 풀이(sajuReport.js)
+ * 프로필 저장 → 사주 명반(다른 체계는 접힘) → 오늘의 운세 → 내 명반에 어울리는 책 → 명반 풀이(sajuReport.js)
  * → 공유 → AI 에게 묻기. (사용자 요청 2026-11 — 명반을 맨 위로, '핵심 요약·발견'과 '상세 분석'은
  * 질문 카드 형식의 명반 풀이로 바꿨다. 공유 카드 문장은 계속 highlights 에서 고른다)
  *
@@ -375,7 +375,7 @@ function render(form, r, f) {
   last.shareCard = h?.shareCard?.items?.length
     ? { ...h.shareCard, kicker: `${form.name ? `${form.name}님의` : '나의'} 명반 카드` } : null;
 
-  // 오늘·이달의 운세도 아래 결과지(report.js)와 같은 카드 모양 — 이모지 + 이름 + 한두 문장
+  // 오늘의 운세도 아래 결과지(report.js)와 같은 카드 모양 — 이모지 + 이름 + 한두 문장
   const item = (icon, label, text) => text
     ? `<li><span class="rp-ic" aria-hidden="true">${icon}</span><div><b>${esc(label)}</b><p>${esc(text)}</p></div></li>`
     : '';
@@ -415,11 +415,7 @@ function render(form, r, f) {
 
     ${chartPanel(r)}
 
-    <div class="tabs">
-      <button type="button" class="on" data-tab="today">오늘의 운세</button>
-      <button type="button" data-tab="month">이달의 운세</button>
-    </div>
-
+    <!-- 이달·올해 운세 탭은 뺐다(사용자 요청 2026-12-07) — 오늘의 운세만 두고, 달·해 흐름은 아래 명반 풀이 리포트가 맡는다 -->
     ${pane('today', true, `
       <section class="rp-card rp-card-solo">
         <h3 class="rp-card-h"><span aria-hidden="true">☀️</span> 오늘의 운세 · ${f.today.m}월 ${f.today.d}일${todayInfo?.weekday ? `(${esc(todayInfo.weekday)})` : ''}</h3>
@@ -428,13 +424,6 @@ function render(form, r, f) {
         ${v.now.line ? `<blockquote class="rp-quote">${esc(v.now.line)}</blockquote>` : ''}
         ${flowHead(f.day, 'day')}
         <ul class="rp-bul">${areaItems(f.day, 'day')}</ul>
-      </section>`)}
-
-    ${pane('month', false, `
-      <section class="rp-card rp-card-solo">
-        <h3 class="rp-card-h"><span aria-hidden="true">🗓️</span> ${esc(v.month.label)}의 운세</h3>
-        ${flowHead(f.month, 'month')}
-        <ul class="rp-bul">${areaItems(f.month, 'month')}</ul>
       </section>`)}
 
     ${renderBookCard(r, f)}

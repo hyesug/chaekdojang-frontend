@@ -94,8 +94,8 @@ test('개인 화면은 명반 · 오늘/이달 · AI 질문 · 프로필 저장 
   assert.match(ui, /이달의 운세/);
   assert.match(ui, /id="profileCard"/);
   // 개인·궁합 모두 명반 풀이(질문 카드)가 해석을, AI는 후속 질문을 맡는다.
-  assert.match(ui, /renderPairSajuReport\(pd,/);
-  assert.match(ui, /renderSajuReport\(r, f\)/);
+  assert.match(ui, /renderJichimPairReading\(people\.a, people\.b,/);
+  assert.match(ui, /renderJichimReading\(r\)/);
   assert.match(ui, /renderBookCard\(r, f\)/);
   assert.match(ui, /aiSection\('solo', v\)/);
   assert.match(ui, /initAI\(form, r, f\)/);

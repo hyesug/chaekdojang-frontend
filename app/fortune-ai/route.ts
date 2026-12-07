@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { compactHistory, neutralizeInputTags, neutralizeTags, type DetailLevel } from "./conversation";
-import { JICHIM, jichimLong, type Intent } from "./prompt";
+import { ANNUAL_PARTS, JICHIM, jichimAnnual, jichimLong, type Intent } from "./prompt";
 
 /**
  * 종합 운세 — Claude 프록시
@@ -31,6 +31,8 @@ type Tier = keyof typeof TIERS;
  * 한 분야 질문은 normal. 사고가 상한을 다 써 빈 답이 나지 않게 넉넉히 둔다(스테이징 2026-10-13 사고).
  */
 const JICHIM_BUDGET: Record<DetailLevel, number> = { short: 8_000, normal: 10_000, long: 24_000 };
+/** 연간 리딩 세 부분 각각의 상한 — 한 부분은 본문 3~4천 자 */
+const ANNUAL_PART_BUDGET = 12_000;
 
 /**
  * 프롬프트 캐시 수명. 기본은 예전과 같은 5분이다.
@@ -453,6 +455,7 @@ export async function POST(req: Request) {
   // (질문마다 캐시 밖으로 수만 자가 나가던 자리다). 길이는 연간 리딩처럼 긴 답인지로만 가른다.
   const detail: DetailLevel = jichimLong(question) ? "long" : "normal";
   const shape = context.includes("■ 궁합") ? "jichim-pair" : "jichim";
+  const annual = jichimAnnual(question);
   const meta: CallMeta = {
     sessionId: typeof body.sessionId === "string" ? body.sessionId.slice(0, 64) : null,
     questionCategory: typeof body.category === "string" ? body.category.slice(0, 80) : null,
@@ -488,14 +491,12 @@ export async function POST(req: Request) {
   // 거절되면 처리되지 않은 거절이 되어 함수가 통째로 죽고, 단서 없는 500 이
   // 나간다 (그러면 Vercel 이 오류 페이지를 렌더하다 백엔드를 부르는 바람에
   // 로그에는 엉뚱하게 백엔드 타임아웃만 남는다). 그래서 만들자마자 잡아둔다.
-  const open = (msgs: Anthropic.MessageParam[]) => client.messages.stream({
+  const open = (msgs: Anthropic.MessageParam[], maxTokens: number) => client.messages.stream({
     model: tierConfig.model,
-    // 사고는 심층 풀이와 "자세히"에만 — 균형 풀이의 짧은 답에는 사고 토큰(출력 단가)이 비용만 늘렸다
     // Opus 5.5 는 사고를 끌 수 없다({type:"disabled"}는 400). 깊이(effort)만 낮출 수 있고,
     // 사고 토큰도 max_tokens 안에 들어가므로 상한은 사고 몫까지 넉넉히 잡는다.
     // 예전에 상한을 답 길이만큼(4천)만 두었더니 사고가 다 써 버려 45초 뒤 빈 답이 났다(스테이징 2026-10-13).
-    // 지침식 연간 리딩은 본문 1만 자 안팎이라 상한을 따로 둔다. 사고 깊이는 늘 낮게(사고 토큰도 출력 단가다)
-    max_tokens: JICHIM_BUDGET[detail],
+    max_tokens: maxTokens,
     output_config: { effort: "low" as const },
     system: [
       // 규칙은 모든 사용자가 같다. 따로 캐시 지점을 두면 처음 묻는 사람도
@@ -507,10 +508,18 @@ export async function POST(req: Request) {
     ],
     messages: msgs,
   });
-  let stream: ReturnType<typeof client.messages.stream>;
+  // 연간 리딩은 세 부분을 동시에 쓴다(prompt.ts ANNUAL_PARTS) — 한 번에 쓰면 2분을 넘겼다.
+  // 범위 지시는 질문 **뒤의** system 메시지로 붙여 캐시되는 앞부분을 건드리지 않는다
+  const notes: (string | null)[] = annual ? ANNUAL_PARTS : [null];
+  const streams: ReturnType<typeof client.messages.stream>[] = [];
   try {
-    stream = open(anthropicMessages);
+    for (const note of notes) {
+      streams.push(note
+        ? open([...anthropicMessages, { role: "system", content: note }], ANNUAL_PART_BUDGET)
+        : open(anthropicMessages, JICHIM_BUDGET[detail]));
+    }
   } catch (err) {
+    for (const s of streams) s.abort();
     const refunded = await settleFailure(req, creditRequestId, tier, meta, err, false, 0, ZERO_USAGE, requestedAt);
     return Response.json({ error: publicError(err, refunded) }, { status: 502 });
   }
@@ -519,14 +528,14 @@ export async function POST(req: Request) {
   let clientGone = false;
   let delivered = 0;
   let answer = "";
-  const onClientAbort = () => { clientGone = true; stream.abort(); };
+  const abortAll = () => { for (const s of streams) s.abort(); };
+  const onClientAbort = () => { clientGone = true; abortAll(); };
   req.signal?.addEventListener("abort", onClientAbort);
 
   // 소비하기 전에 거절되어도 처리되지 않은 거절이 되지 않도록 미리 붙인다.
   // 실제 오류는 아래 for-await 에서 다시 잡혀 사용자에게 전달된다.
   let early: unknown = null;
-  const watch = (s: typeof stream) => { s.on("error", (e: unknown) => { early = e; }); };
-  watch(stream);
+  for (const s of streams) s.on("error", (e: unknown) => { early = early ?? e; });
 
   type Usage = Anthropic.Usage;
   const usageOf = (u: Partial<Usage> | undefined): CallUsage => ({
@@ -537,39 +546,63 @@ export async function POST(req: Request) {
     // 1시간 캐시 쓰기는 5분 캐시보다 비싸다(2배 vs 1.25배). 원가를 맞게 내려면 따로 넘겨야 한다
     cacheWrite1hTokens: u?.cache_creation?.ephemeral_1h_input_tokens ?? 0,
   });
+  const sum = (list: CallUsage[]): CallUsage => list.reduce((a, b) => ({
+    inputTokens: a.inputTokens + b.inputTokens, outputTokens: a.outputTokens + b.outputTokens,
+    cacheReadTokens: a.cacheReadTokens + b.cacheReadTokens, cacheWriteTokens: a.cacheWriteTokens + b.cacheWriteTokens,
+    cacheWrite1hTokens: a.cacheWrite1hTokens + b.cacheWrite1hTokens,
+  }), ZERO_USAGE);
+
   const body$ = new ReadableStream({
     async start(controller) {
-      // 흘려 받으며 화면에 보내고, 다 받은 메시지를 돌려준다
-      const consume = async () => {
-        for await (const event of stream) {
-          if (
-            event.type === "content_block_delta" &&
-            event.delta.type === "text_delta"
-          ) {
-            safeEnqueue(controller, { t: event.delta.text });
-            delivered += event.delta.text.length;
-            answer += event.delta.text;
+      // 화면에 흘리는 것은 지금 차례(live)인 부분뿐이다. 뒤 부분은 받아 두었다가 앞 부분이 끝나면 한 번에 보내고 이어서 흘린다
+      let live = 0;
+      const held = streams.map(() => "");
+      const emit = (t: string) => {
+        if (!t) return;
+        safeEnqueue(controller, { t });
+        delivered += t.length;
+        answer += t;
+      };
+      const run = async (i: number) => {
+        for await (const event of streams[i]) {
+          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+            if (i === live) emit(event.delta.text);
+            else held[i] += event.delta.text;
           }
         }
         if (clientGone) throw new Error("client aborted");
-        return stream.finalMessage();
+        return streams[i].finalMessage();
       };
+      const runs = streams.map((_, i) => run(i));
+      // 앞 부분을 기다리는 동안 뒤 부분이 실패해도 처리되지 않은 거절이 되지 않게(실제 오류는 아래 await 에서 잡는다)
+      for (const p of runs) p.catch(() => {});
       try {
-        const final = await consume();
+        const finals = [];
+        for (let i = 0; i < runs.length; i++) {
+          if (i > 0) {
+            // 차례를 넘기고 받아 둔 글을 같은 동기 구간에서 보낸다 — 그 사이에 끼어드는 조각이 없다
+            live = i;
+            emit((answer.endsWith("\n") ? "\n" : "\n\n") + held[i].replace(/^\s+/, ""));
+            held[i] = "";
+          }
+          finals.push(await runs[i]);
+        }
         // 글이 한 자도 나오지 않았으면(사고만 하다 상한에 걸린 경우 등) 실패로 보고 질문권을 돌려준다
-        if (delivered === 0 && final.stop_reason !== "refusal") throw new Error(`EMPTY_ANSWER (${final.stop_reason})`);
-        console.info("[fortune-ai] answer " + JSON.stringify({ requestId: creditRequestId, shape, detail, chars: answer.length, stop: final.stop_reason }));
-        const total = usageOf(final.usage);
+        const refused = finals.some((f) => f.stop_reason === "refusal");
+        if (delivered === 0 && !refused) throw new Error(`EMPTY_ANSWER (${finals.map((f) => f.stop_reason).join(",")})`);
+        console.info("[fortune-ai] answer " + JSON.stringify({ requestId: creditRequestId, shape, detail, parts: finals.length,
+          chars: answer.length, ms: Date.now() - requestedAt.getTime(), stop: finals.map((f) => f.stop_reason) }));
+        const total = sum(finals.map((f) => usageOf(f.usage)));
         await finishCall(req, creditRequestId, tier, meta, total, requestedAt,
-          { stopReason: final.stop_reason ?? null, retried: false });
+          { stopReason: finals.find((f) => f.stop_reason !== "end_turn")?.stop_reason ?? finals[0]?.stop_reason ?? null, retried: false });
 
-        if (final.stop_reason === "refusal") {
+        if (refused) {
           safeEnqueue(controller, { error: "이 질문에는 답하기 어렵습니다. 다르게 물어봐 주세요." });
         }
         // 길이에 걸려 잘리면 조용히 끊기지 않게 알려준다. 문장 중간에서
         // 멈춘 글을 아무 말 없이 보여주면 고장난 것처럼 보인다.
-        if (final.stop_reason === "max_tokens") {
-          safeEnqueue(controller, { t: "\n\n…(답이 길어 여기서 끊겼습니다. 나눠서 물어보시면 끝까지 답해 드립니다.)" });
+        if (finals.some((f) => f.stop_reason === "max_tokens")) {
+          safeEnqueue(controller, { t: "\n\n…(답이 길어 일부가 끊겼습니다. 나눠서 물어보시면 끝까지 답해 드립니다.)" });
         }
         safeEnqueue(controller, {
           done: true,
@@ -583,8 +616,9 @@ export async function POST(req: Request) {
           plan: { shape, detail },
         });
       } catch (err) {
+        abortAll();
         // 끊긴 호출은 최종 사용량이 없다. 시작 때 받은 입력·캐시 토큰은 그대로 쓰고 출력은 받아 간 글자로 어림한다
-        const u = usageOf(stream.currentMessage?.usage);
+        const u = sum(streams.map((s) => usageOf(s.currentMessage?.usage)));
         const refunded = await settleFailure(req, creditRequestId, tier, meta, early ?? err, clientGone, delivered,
           { ...u, outputTokens: Math.max(u.outputTokens, approxTokens(answer.length)) }, requestedAt);
         safeEnqueue(controller, { error: publicError(early ?? err, refunded) });

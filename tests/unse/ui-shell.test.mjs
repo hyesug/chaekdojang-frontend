@@ -46,7 +46,7 @@ test('결과는 사주 명반·오늘/이달·책·명반 풀이·AI 순서로 �
   const chart = personalRender.indexOf('${chartPanel(r)}');
   const tabs = personalRender.indexOf('data-tab="today"');
   const books = personalRender.indexOf('${renderBookCard(r, f)}');
-  const reportAt = personalRender.indexOf('${renderSajuReport(r, f)}');
+  const reportAt = personalRender.indexOf('${renderJichimReading(r)}');
   const ai = personalRender.indexOf('AI 명반 해석');
   assert.ok(chart > 0 && tabs > chart && books > tabs && reportAt > books && ai > reportAt);
   // 핵심 요약·발견과 옛 상세 분석은 명반 풀이로 바뀌었다
@@ -62,7 +62,7 @@ test('결과는 사주 명반·오늘/이달·책·명반 풀이·AI 순서로 �
   // 궁합도 같은 방식(사용자 요청 2026-11): 두 사람의 명반 → 함께 읽을 책 → 궁합 풀이 → AI
   const pairBoard = pairRender.indexOf('${sajuBoard(people.a, formA.name)}');
   const pairBooks = pairRender.indexOf('renderPairBookCard(pd)');
-  const pairReport = pairRender.indexOf('renderPairSajuReport(pd,');
+  const pairReport = pairRender.indexOf('renderJichimPairReading(people.a, people.b,');
   const pairAi = pairRender.indexOf('AI 명반 해석');
   assert.ok(pairBoard > 0 && pairBooks > pairBoard && pairReport > pairBooks && pairAi > pairReport);
   assert.doesNotMatch(pairRender, /renderTypeCard\(|renderHighlights\(|renderPairEssentials\(/);

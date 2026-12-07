@@ -18,7 +18,7 @@ import { usefulGod } from './semantic/structure/yongsin.js';
 import { j } from './core/josa.js';
 import { encodeState, decodeState, shareLink, buildShareCard, saveCanvas } from './share.js';
 import { buildHighlights, buildPairHighlights } from './highlights.js';
-import { renderSajuReport, renderPairSajuReport } from './sajuReport.js';
+import { renderJichimReading, renderJichimPairReading } from './jichimReading.js';
 import { attachFeedback } from './feedback.js';
 import { readForecast, areaText, todayKST } from './forecast.js';
 import { renderBookCard, renderPairBookCard, pairDigestFor, periodFlow } from './report.js';
@@ -197,8 +197,8 @@ function renderCompat(formA, formB, r) {
 
     ${pd ? renderPairBookCard(pd) : ''}
 
-    ${pd ? `<div class="section-label">궁합 풀이</div>
-    ${renderPairSajuReport(pd, { type: last.shareCard?.type ?? '', today: todayKST() })}` : ''}
+    ${people.a && people.b ? `<div class="section-label">궁합 풀이</div>
+    ${renderJichimPairReading(people.a, people.b, [formA.name || '첫 번째 사람', formB.name || '두 번째 사람'], r)}` : ''}
 
     ${shareBlock(!!last.shareCard)}
 
@@ -452,7 +452,7 @@ function render(form, r, f) {
     ${renderBookCard(r, f)}
 
     <div class="section-label">명반 풀이</div>
-    ${renderSajuReport(r, f)}
+    ${renderJichimReading(r)}
 
     ${shareBlock(!!last.shareCard)}
 

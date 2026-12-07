@@ -137,7 +137,9 @@ test('Opus 5.5 — thinking 을 끄지 않고(400) effort 로 깊이만 낮추�
   const { readFile } = await import('node:fs/promises');
   const route = await readFile(new URL('../../app/fortune-ai/route.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(route, /type: "disabled"/);
-  assert.match(route, /max_tokens: JICHIM_BUDGET\[detail\],/);
+  assert.match(route, /max_tokens: maxTokens,/);
+  assert.match(route, /open\(anthropicMessages, JICHIM_BUDGET\[detail\]\)/);
+  assert.match(route, /const ANNUAL_PART_BUDGET = 12_000;/);
   assert.match(route, /output_config: \{ effort: "low" as const \}/);
   assert.match(route, /const JICHIM_BUDGET: Record<DetailLevel, number> = \{ short: 8_000, normal: 10_000, long: 24_000 \};/);
 });
@@ -174,4 +176,20 @@ test('답 길이 세 단계와 인과 설명·후속 질문 규칙이 시스템 
   assert.match(P, /\*\*계산값 → 그 뜻 → 그래서 이 질문에는\*\*/);
   assert.match(P, /\*\*후속 질문\*\*/);
   assert.doesNotMatch(P, /800~1,500자/);
+});
+
+test('연간 리딩은 세 부분을 동시에 써서 2분 안에 — 부분마다 범위 지시가 붙는다(2026-12-07)', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { jichimAnnual, ANNUAL_PARTS } = await import('../../app/fortune-ai/prompt.ts');
+  assert.equal(jichimAnnual('기본값대로 연간 리딩을 써 주세요.'), true);
+  assert.equal(jichimAnnual('신년 운세 전체 풀이'), true);
+  assert.equal(jichimAnnual('두 사람의 궁합 리딩, 첫 번째 사람 연간 리딩'), false);
+  assert.equal(jichimAnnual('이사 방향 알려줘'), false);
+  assert.equal(ANNUAL_PARTS.length, 3);
+  assert.match(ANNUAL_PARTS[0], /## 총론 부터 ## 이성·대인관계 까지/);
+  assert.match(ANNUAL_PARTS[1], /여섯 달만/);
+  assert.match(ANNUAL_PARTS[2], /일곱째 달부터 마지막 달까지[\s\S]*\[이어서 물어보기\]/);
+  const route = await readFile(new URL('../../app/fortune-ai/route.ts', import.meta.url), 'utf8');
+  assert.match(route, /annual \? ANNUAL_PARTS : \[null\]/);
+  assert.match(route, /\{ role: "system", content: note \}/);
 });

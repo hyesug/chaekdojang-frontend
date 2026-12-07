@@ -137,8 +137,9 @@ test('Opus 5.5 — thinking 을 끄지 않고(400) effort 로 깊이만 낮추�
   const { readFile } = await import('node:fs/promises');
   const route = await readFile(new URL('../../app/fortune-ai/route.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(route, /type: "disabled"/);
-  assert.match(route, /max_tokens: THINKING_BUDGET\[detail\],/);
-  assert.match(route, /output_config: \{ effort: wantsThinking\(tier, detail\) \? "medium" as const : "low" as const \}/);
+  assert.match(route, /max_tokens: JICHIM_BUDGET\[detail\],/);
+  assert.match(route, /output_config: \{ effort: "low" as const \}/);
+  assert.match(route, /const JICHIM_BUDGET: Record<DetailLevel, number> = \{ short: 8_000, normal: 10_000, long: 24_000 \};/);
 });
 
 test('복합 질문은 심층, 길이 지시는 세 단계 모두 붙는다(2026-10-19)', async () => {

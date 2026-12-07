@@ -24,6 +24,7 @@ import { attachAnswerFeedback } from './feedback.js';
 import { natalLedger, timeLedger, pairLedger, pairTimeLedger, formatLedger, ledgerMap, resolveEvidence, plainEvidence } from './evidence.js';
 import { checkAnswer, evidenceIdsIn } from './answerCheck.js';
 import { renderAnswer } from './answerView.js';
+import { buildJichimContext, buildJichimPairContext } from './jichim.js';
 
 const ENDPOINT = '/fortune-ai';
 
@@ -79,9 +80,10 @@ function renderText(t) {
  * 모델이 쓴 글(흘러오는 중이어도)을 보여 줄 글로 — ⑤ 코드 검증으로 고친 뒤 근거 번호를 계산값 이름표로.
  * 저장·이력에도 이 글을 쓴다: 질문마다 바뀌는 [TM] 번호가 다음 질문에서 다른 값을 가리키지 않게.
  */
-function shownAnswer(raw, turn, final = false) {
-  const { text } = checkAnswer(raw, { sources: turn.sources, validIds: turn.validIds, asksMonth: turn.asksMonth, final });
-  return resolveEvidence(text, turn.map);
+// 지침식 리딩은 과감한 단정(금액·%·월)이 목적이라 옛 문장 거르기(checkAnswer)를 거치지 않는다.
+// 근거 번호도 쓰지 않으므로 모델이 쓴 글을 그대로 보여 준다
+function shownAnswer(raw) {
+  return String(raw ?? '');
 }
 
 /** 서버가 답의 설계(prompt.ts planAnswer)에 쓰는 질문 분석 — router.js 계획에서 필요한 칸만 */
@@ -97,73 +99,27 @@ function intentOf(plan, pair) {
     ...(plan.yearly ? { yearly: plan.yearly, requestItems: plan.requestItems ?? YEARLY_ITEMS } : {}) };
 }
 
-/**
- * 빠른 질문의 신년운세 — 11·12월에는 이듬해, 그 밖에는 올해(한국 시각).
- * 요청 항목을 적어 보내 서버가 항목마다 제목이 있는지 검사하게 한다.
- */
-function yearlyQuick(now = Date.now()) {
-  const kst = new Date(now + 9 * 3600e3);
-  const y = kst.getUTCMonth() + 1 >= 11 ? kst.getUTCFullYear() + 1 : kst.getUTCFullYear();
-  return [`${y} 신년운세`, `${y}년 신년운세를 봐 주세요. 요청 항목: ${YEARLY_ITEMS.join(', ')}`];
-}
-
-/**
- * 개인 화면의 빠른 질문.
- *
- * 고정 목록만 두면 화면에 무엇이 나왔든 같은 것을 묻게 된다. 결과에서
- * 실제로 두드러진 것 - 가장 세게 켜진 주제, 갈린 지점, 인연이 걸린 해 -
- * 를 질문으로 만들어 앞에 둔다. 아래 기본 목록은 그 뒤에 붙는다.
- */
+/** 개인 화면의 빠른 질문 */
 const SOLO_BASE = [
-  ['전체 풀이', READING_PROMPT],
-  yearlyQuick(),
-  ['과거 맞춰보기', '지난 십 년을 한 해씩 짚어서, 그 해에 어떤 일이 있었을지 구체적으로 말해주세요. 이직·이별·이사·시험·돈 문제처럼 사람들이 실제로 겪는 일로 짚어주시고, 제가 맞는지 확인할 수 있게 해마다 한두 줄로 써주세요.'],
-  ['날 잡기', '앞으로 넉 달 안에서 계약·면접·이사·수술처럼 중요한 일을 하기 좋은 날을 실제 날짜로 골라주세요. 무슨 일이냐에 따라 맞는 날이 다르면 그것도 나눠서 알려주시고, 피해야 할 날도 함께 짚어주세요.'],
-  // 사건 판정(prompt.ts 'event') — 분야 낱말을 router 가 읽는 말로 적어 분야별 계산이 같이 실리게 한다.
-  // router 는 분야를 셋까지만 계산하고 '이사'는 사건 낱말이라 맨 앞으로 끼어든다 — 그래서 셋만 적는다
-  ['사건 판정', '내년까지 직업·돈·연애 쪽에서 일어날 가능성이 가장 높은 사건을 판정해 주세요. 분야마다 가장 우세한 사건 하나와 그다음 후보를 골라 주세요.'],
-  ['건강', '올해 몸과 생활 리듬에서 조심할 시기와, 무리하지 않고 흐름을 지키는 방법을 알려주세요.'],
+  // 지침식 리딩(app/fortune-ai/prompt.ts JICHIM) — 문맥의 [요청 기본값](기준일·기간·출발지)을 그대로 쓴다
+  ['연간 리딩', '기본값대로 연간 리딩을 써 주세요.'],
+  ['재물·직장', '기본 기간 안에서 재물운과 직장·사업운만 판정해 주세요. 금액대·업종·규모·월까지 단정해 주세요.'],
+  ['이성·결혼', '기본 기간 안에서 이성·대인관계와 결혼 사건을 판정해 주세요. 상대의 특징·성씨 오행·할 말·월까지 단정해 주세요.'],
+  ['이사·주거', '기본 기간 안에서 이사·주거 사건을 판정해 주세요. 출발지 기준 방위·지역 오행·월까지 단정해 주세요.'],
+  ['건강', '기본 기간 안에서 건강 신호를 판정해 주세요. 취약 장부·조심할 월까지.'],
 ];
 
-/** 결과에서 뽑아낸 질문 */
-function suggestedQuick(v) {
-  if (!v) return SOLO_BASE;
-  const out = [];
-  const top = v.hero?.themes?.[0];
-  if (top && top.on >= 2) {
-    out.push([`${top.label} 신호가 강한 이유`,
-      `올해 제 명반에서 ${top.label} 쪽 신호가 네 체계 중 ${top.on}개에서 같이 잡혔다고 나옵니다. ` +
-      `어느 체계가 무엇을 근거로 그렇게 보는지, 그리고 그것이 현실에서 어떤 형태로 나타날 수 있는지 알려주세요. 특정 사건으로 단정하지는 말아주세요.`]);
-  }
-  if (v.twist) {
-    out.push(['체계가 갈리는 지점',
-      '제 명반에서 체계마다 판단이 갈리는 지점이 있다고 나옵니다. 어느 체계가 어떻게 다르게 보는지, 그리고 그 둘을 같이 놓으면 무엇이 남는지 정리해주세요.']);
-  }
-  if (v.highlights?.length) {
-    out.push(['내 명반의 특이점',
-      `제 명반에서 눈에 띈다고 나온 것이 ${v.highlights.map((h) => h.tag).join(', ')} 입니다. ` +
-      '각각이 무슨 뜻인지, 그리고 이것들이 서로 어떻게 맞물리는지 다시 설명해주세요.']);
-  }
-  if (v.ahead?.bond?.length) {
-    out.push(['관계 신호가 강한 해',
-      `${v.ahead.bond.join(', ')}년에 관계 신호가 강하다고 나옵니다. 각 해가 어떻게 다른지, ` +
-      '그리고 결혼·동거·계약처럼 어떤 형태가 가능한지 짚어주세요. 하나로 단정하지는 말아주세요.']);
-  }
-  out.push(['돈 버는 방식',
-    '제 명반에서 돈이 들어오는 경로가 어느 쪽인지, 어떤 일 구조에서 수입이 붙는지 알려주세요.']);
-  return [...out, ...SOLO_BASE];
+/** 결과 화면이 무엇이든 같은 목록 — 지침식은 질문 분석 없이 기본값으로 답한다 */
+function suggestedQuick() {
+  return SOLO_BASE;
 }
 
 const PAIR_QUICK = [
-  ['전체 풀이', COMPAT_PROMPT],
-  ['어디서 부딪칠까요?', '두 사람이 부딪치기 쉬운 지점과, 그럴 때 무엇을 하면 되는지 알려주세요.'],
-  ['오래 갈까요?', '이 관계가 시간이 지나면 어떻게 변해갈지 명반을 근거로 봐주세요.'],
-  ['결혼 날짜', '두 사람의 흐름을 함께 보고 결혼을 준비하기 좋은 달과 예식에 맞는 실제 날짜를 골라주세요. 피해야 할 날도 알려주세요.'],
-  ['서로 뭘 채워주나요?', '한쪽에 없는 것을 다른 쪽이 가지고 있는 부분을 짚어 주세요.'],
-  ['일로 만나면', '연애가 아니라 동업이나 같이 일하는 사이라면 어떤지 봐주세요.'],
-  ['갈리는 지점', '열다섯 체계 가운데 판단이 엇갈리는 곳은 어디이고, 왜 그런지 설명해 주세요.'],
-  // 1인 명반의 '사건 판정'과 같은 모드(prompt.ts 'event') — 분야를 말하지 않으면 두 사람의 관계를 본다
-  ['사건 판정', '내년까지 두 사람 관계에서 일어날 가능성이 가장 높은 사건을 판정해 주세요. 가장 우세한 사건 하나와 그다음 후보를 골라 주세요.'],
+  ['궁합 리딩', '두 사람의 궁합을 판정해 주세요. 기본 기간 안의 관계 사건(교제·결혼·동거·이별·재물 합치기)과 월까지 단정해 주세요.'],
+  ['첫 번째 사람 연간 리딩', '첫 번째 사람만 기본값대로 연간 리딩을 써 주세요.'],
+  ['두 번째 사람 연간 리딩', '두 번째 사람만 기본값대로 연간 리딩을 써 주세요.'],
+  ['결혼 시기', '두 사람의 결혼(혼인신고·예식) 시기를 판정해 주세요. 월 단위와 가능성 %까지.'],
+  ['갈등 지점', '두 사람이 부딪치는 지점과 그 시기를 판정해 주세요. 상대가 할 말과 피하는 행동까지.'],
 ];
 
 /** 지금 화면에 걸린 빠른 질문 목록 */
@@ -240,7 +196,7 @@ export function aiSection(mode = 'solo', view = null) {
         위의 명반 계산과 풀이는 지금도 그대로 볼 수 있습니다.</p>
       </div>`}
       <div class="ai-quick">
-        ${quick.map((q, i) => `<button type="button" data-q="${i}"${off}>${esc(q[0])}</button>`).join('')}
+        ${quick.map((q, i) => `<button type="button" data-q="${i}"${off}>${esc(mode === 'pair' ? q[0].replace('첫 번째 사람', view?.who?.a ?? '첫 번째 사람').replace('두 번째 사람', view?.who?.b ?? '두 번째 사람') : q[0])}</button>`).join('')}
       </div>
       <div id="ai-log" class="ai-log" aria-live="polite" aria-relevant="additions text"></div>
       ${AI_OPEN ? '<div class="ai-tools" hidden><button type="button" id="ai-reset" class="ai-reset">대화 초기화</button></div>' : ''}
@@ -251,9 +207,8 @@ export function aiSection(mode = 'solo', view = null) {
       </div>
       <p class="ai-note" id="ai-note">
         질문권 1회는 질문 1개와 그 답변 한 벌입니다.
-        위의 열다섯 체계 계산 결과와 앞으로 120일치 일진을 그대로 넘겨서 묻습니다.
-        간지·절기는 이미 계산된 값을 쓰므로 AI 가 ${mode === 'pair' ? '두 사람 사주를' : '사주를'} 다시 셈하지 않고,
-        날짜를 물으면 지어내지 않고 그 표에서 골라 답합니다.
+        엔진이 계산한 ${mode === 'pair' ? '두 사람의 ' : ''}명반과 앞으로 열두 달의 시기 계산값만 넘겨 과감하게 판정합니다(재미용).
+        답 끝의 [강]은 두 체계 이상 일치, [중]은 한 체계 근거, [상징]은 상징에서 끌어낸 값입니다.
       </p>
     </div>`;
 }
@@ -266,7 +221,7 @@ export function aiSection(mode = 'solo', view = null) {
  * 물을 때마다 다시 만든다. 그래서 두 덩이를 갈라 보낸다.
  */
 export function initAI(form, fortune, forecast) {
-  wire(buildContext(form, fortune, forecast), { form, fortune, forecast });
+  wire(buildJichimContext(fortune), { form, fortune, forecast });
 }
 
 /**
@@ -348,10 +303,7 @@ export function focusFor(question, calc, prevPlan = null) {
 export function initCompatAI(formA, formB, compat) {
   // 궁합만으로는 언제가 좋은지 답할 수 없다. 두 사람의 개인 시기 흐름도
   // 같이 계산해 넣어, 관계의 결뿐 아니라 실제로 맞물리는 달을 보게 한다.
-  wire(buildCompatContext(
-    formA, formB, compat,
-    readForecast(formA), readForecast(formB),
-  ), null, compat);
+  wire(buildJichimPairContext(formA, formB, compat, PAIR_LABELS), null, compat);
 }
 
 /**
@@ -589,7 +541,7 @@ function wire(context, calc = null, compat = null) {
    */
   async function ask(question, opts = {}) {
     if (session.busy) return;
-    const blind = !!opts.blind || (!session.compat && !!yearlyTargetOf(question, session.calc?.fortune?.input));
+    const blind = !!opts.blind;
     if (creditStatus.kind === 'exhausted') {
       box.value = question;
       showPaywall(log, '질문권이 모두 사용되었습니다. 질문은 입력창에 남겨 두었습니다.');
@@ -627,40 +579,17 @@ function wire(context, calc = null, compat = null) {
     // 직접 친 질문에 들어간 이름도 AI 로는 순서 이름으로 보낸다
     session.messages.push({ role: 'user', content: redactNames(question, session.names) });
     let acc = '';
-    let turn = { sources: '', validIds: new Set(), asksMonth: false, map: new Map() };
 
     try {
-      // 궁합도 질문을 1인 명반과 같이 읽는다(질문 유형·사건 판정·점시). 계산은 두 사람 겹침만 돌린다
-      // 블라인드면 앞 질문의 분야·기간을 잇지 않는다
-      const prevPlan = blind ? null : session.lastPlan;
-      if (session.compat) {
-        const routed = inheritPlan(routeQuestion(question, session.compat.A.input.currentYear), prevPlan);
-        session.lastPlan = { ...routed, wantsMonths: MONTH_ASK.test(question) };
-        session.turnLedger = [];
-      }
-      const focus = session.compat
-        ? pairFocus(question, session.compat, session.lastPlan)
-        : focusFor(question, session.calc, prevPlan);
-      const sentFocus = redactNames(focus, session.names);
-      // 사용량 로그에 남길 질문 분야. 원가를 질문 유형별로 보려고 보낸다
-      const category = session.compat ? 'pair' : `${session.lastPlan?.yearly ? 'yearly:' : ''}${(session.lastPlan?.domains ?? []).join(',')}`;
-      // 지난 답의 근거 이름표는 평문으로 보낸다 — 이름표 꼴을 모델이 흉내 내지 않게.
+      // 지침식 리딩 — 질문별 계산(focus) 없이 고정 명반 문맥 하나로 묻는다(서버도 focus 를 싣지 않는다)
+      const category = session.compat ? 'jichim-pair' : 'jichim';
       // 블라인드는 이번 질문 하나만 보낸다(서버도 blind 면 이력을 버린다 — 두 겹으로 막는다)
       const history = (blind ? session.messages.slice(-1) : session.messages)
         .map((m) => (m.role === 'assistant' ? { ...m, content: plainEvidence(m.content) } : m));
-      // 이번 답을 코드로 대조할 자료 — 서버(route.ts)와 같은 범위다
-      turn = {
-        sources: [session.context, sentFocus ?? '', ...history.map((m) => m.content)].join('\n'),
-        validIds: evidenceIdsIn(session.context, sentFocus),
-        // 신년운세는 월별 표가 답의 일부다
-        asksMonth: !!session.lastPlan?.wantsMonths || !!session.lastPlan?.yearly,
-        map: ledgerMap(session.natalLedger, session.turnLedger),
-      };
       const res = await fetch(ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ context: session.context, focus: sentFocus, messages: history, tier: AI_TIER, sessionId: session.id, category,
-          intent: intentOf(session.lastPlan, !!session.compat), blind }),
+        body: JSON.stringify({ context: session.context, messages: history, tier: AI_TIER, sessionId: session.id, category, blind }),
       });
 
       if (!res.ok || !res.body) {
@@ -690,7 +619,7 @@ function wire(context, calc = null, compat = null) {
             // 사용자가 위로 올려 읽는 중이면 끌어내리지 않는다
             const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
             // 흘러오는 중에도 검증·근거 변환을 거친 글을 그린다 — 지워질 문장을 보여 줬다 거두지 않게
-            bubble.innerHTML = renderText(shownAnswer(acc, turn));
+            bubble.innerHTML = renderText(shownAnswer(acc));
             if (stick) log.scrollTop = log.scrollHeight;
           } else if (ev.retry) {
             // 서버의 출력 검사(블라인드·근거 노출·항목 누락·날짜 수·금지 표현·건강 예측)에 걸려 한 번 다시 쓴다 — 받던 글을 비운다.
@@ -709,7 +638,7 @@ function wire(context, calc = null, compat = null) {
       }
 
       if (!acc) throw new Error('빈 응답이 돌아왔습니다.');
-      const shown = shownAnswer(acc, turn, true);
+      const shown = shownAnswer(acc);
       session.messages.push({ role: 'assistant', content: shown });
       paintAnswer(bubble, shown);
       // 답변마다 👍/👎 + 한 줄(선택) — 질문 글·출생 정보는 보내지 않는다(feedback.js)
@@ -732,7 +661,7 @@ function wire(context, calc = null, compat = null) {
         return;
       }
       bubble.innerHTML = acc
-        ? `${renderText(shownAnswer(acc, turn))}<p class="ai-err" role="alert">${why} 여기까지 받았습니다.</p>`
+        ? `${renderText(shownAnswer(acc))}<p class="ai-err" role="alert">${why} 여기까지 받았습니다.</p>`
         : `<p class="ai-err" role="alert">${why}</p>`;
 
       // 다시 묻기 — 끊긴 뒤에 질문을 손으로 다시 치게 하지 않는다

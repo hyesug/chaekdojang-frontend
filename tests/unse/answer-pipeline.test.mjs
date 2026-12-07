@@ -18,7 +18,7 @@ import { buildHiRes } from '../../public/unse/src/hires/context.js';
 import { natalLedger, timeLedger, formatLedger, ledgerMap, resolveEvidence, plainEvidence } from '../../public/unse/src/evidence.js';
 import { checkAnswer, evidenceIdsIn, issueSummary } from '../../public/unse/src/answerCheck.js';
 import { renderAnswer } from '../../public/unse/src/answerView.js';
-import { SYSTEM, FORMATS, MODULES, planAnswer, planNote } from '../../app/fortune-ai/prompt.ts';
+import { SYSTEM, FORMATS, MODULES, planAnswer, planNote, jichimLong } from '../../app/fortune-ai/prompt.ts';
 import { detailLevel, lengthHint, slimFocus } from '../../app/fortune-ai/conversation.ts';
 
 const NOW = new Date('2026-10-19T03:00:00Z');
@@ -274,38 +274,29 @@ test('모델 글의 태그는 그대로 글자로 나오고, 번호가 다 지�
   assert.doesNotMatch(html, /ai-ev/);
 });
 
-test('화면은 검증·근거 변환을 거친 글을 그리고, 서버에 질문 분석과 평문 이력을 보낸다', async () => {
+test('지침식 — 화면은 모델 글을 그대로 그리고, 서버는 지침 지시문과 고정 명반만 보낸다(2026-12-07)', async () => {
   const { readFileSync } = await import('node:fs');
   const ai = readFileSync('public/unse/src/ai.js', 'utf8');
-  assert.match(ai, /bubble\.innerHTML = renderText\(shownAnswer\(acc, turn\)\);/);
-  assert.match(ai, /const shown = shownAnswer\(acc, turn, true\);/);
-  assert.match(ai, /intent: intentOf\(/);
+  assert.match(ai, /bubble\.innerHTML = renderText\(shownAnswer\(acc\)\);/);
+  assert.match(ai, /wire\(buildJichimContext\(fortune\), \{ form, fortune, forecast \}\);/);
+  assert.match(ai, /wire\(buildJichimPairContext\(formA, formB, compat, PAIR_LABELS\), null, compat\);/);
   assert.match(ai, /plainEvidence\(m\.content\)/);
+  // 질문별 고해상도 계산(focus)은 보내지 않는다
+  assert.doesNotMatch(ai, /focus: sentFocus/);
   const route = readFileSync('app/fortune-ai/route.ts', 'utf8');
-  assert.match(route, /const intent = body\.intent \?\? \(\/\^## 두 사람\$\/m\.test\(context\) \? \{ pair: true \} : null\);/);
-  assert.match(route, /const plan = planAnswer\(question, intent, detailLevel\(question\), \{ timeKnown: !context\.includes\("출생 시각을 몰라 시주가 없다"\) \}\);/);
-  assert.match(route, /planNote\(plan, lengthHint\(detail\)\)/);
-  assert.match(route, /let check = logCheck\(creditRequestId, plan, answer, checkInput\);/);
-  // 블라인드 요청은 이력과 요약을 아예 보내지 않는다 — 화면과 서버가 두 겹으로 막는다(신년운세 v2 B-2)
+  assert.match(route, /\{ type: "text", text: JICHIM, cache_control: cached \}/);
+  assert.doesNotMatch(route, /planAnswer|auditReading|retryNote|logCheck|focusNote/);
+  // 블라인드 요청은 이력과 요약을 아예 보내지 않는다 — 화면과 서버가 두 겹으로 막는다
   assert.match(route, /compactHistory\(blind \? messages\.slice\(-1\) : messages\)/);
   assert.match(ai, /const history = \(blind \? session\.messages\.slice\(-1\) : session\.messages\)/);
   assert.match(ai, /ask\(quick\[\+b\.dataset\.q\]\[1\], \{ blind: true \}\)/);
-  // 출력 검사에 걸리면 걸린 항목을 짚어 한 번만 다시 쓴다(신년운세 v2 C)
-  assert.match(route, /auditReading\(answer, auditInput\)/);
-  assert.match(route, /retryNote\(audit\.failures\)/);
-  assert.match(ai, /else if \(ev\.retry\)/);
-  // 다시 쓰기는 안전 문제만, 첫 답이 60초 안에 끝났을 때만 — 신년운세가 지우고 다시 써 5분 가까이 걸렸다(2026-11-28)
-  assert.match(route, /const RETRY_BUDGET_MS = 60_000;/);
-  assert.match(route, /const RETRY_RULES = new Set\(\["blind", "tagLeak", "health"\]\);/);
-  assert.match(route, /if \(inTime && serious\) \{/);
-  // 세 입력을 태그로 가른다
   assert.match(route, /<chart>\\n\$\{context\}\\n<\/chart>/);
   assert.match(route, /<request>\\n\$\{m\.content\}\\n<\/request>/);
   // 로그에 답 본문은 싣지 않는다
-  assert.doesNotMatch(route, /check " \+ JSON\.stringify\(\{[^}]*answer[,}]/);
+  assert.doesNotMatch(route, /answer " \+ JSON\.stringify\(\{[^}]*answer[,}]/);
 });
 
-/* ── 사건 판정 (15체계 사건 판정 통합 리딩, 2026-11-03) ─────────── */
+/* ── 사건 판정 (15체계 사건 판정 통합 리딩, 2026-11-03) — 옛 경로(prompt.ts planAnswer)는 분석 스크립트용으로 남아 있다 ── */
 
 const planWith = (q, chart = { timeKnown: true }) => {
   const r = routeQuestion(q, 2026);
@@ -323,15 +314,6 @@ test('무엇이 일어날지 묻는 질문은 사건 판정, 무엇을 할지 �
   // 지금까지의 유형은 그대로
   assert.equal(planWith('2027년 운세는 어때?').shape, 'timing');
   assert.equal(planWith('건강운과 사고수는 어때?').shape, 'health');
-});
-
-test('사건 판정 단추는 분야 셋을 그대로 계산·판정한다', async () => {
-  const { readFileSync } = await import('node:fs');
-  const ai = readFileSync('public/unse/src/ai.js', 'utf8');
-  const q = ai.match(/\['사건 판정', '([^']+)'\]/)[1];
-  const p = planWith(q);
-  assert.equal(p.shape, 'event');
-  assert.deepEqual(p.eventFields, ['직업', '재정', '연애·결혼']);
 });
 
 test('입력 완성도는 코드가 센다 — 출생 시각·기간·분야·후보 목적지', () => {
@@ -444,23 +426,13 @@ test('전체 풀이처럼 소제목·순서를 정한 요청문은 사건 판정
   assert.match(planNote(pair, ''), /이 질문은 소제목·순서를 직접 정했습니다/);
 });
 
-test('궁합도 질문 유형을 고른다 — 날짜는 시기, 사건은 사건 판정, 나머지는 궁합 모양, 궁합 규칙은 늘', async () => {
-  const q = await quickOf('const PAIR_QUICK');
-  assert.equal(pairPlan(q['결혼 날짜']).shape, 'timing');
-  assert.ok(!pairPlan(q['결혼 날짜']).modules.includes('career'), "'보고' 낱말에 진로 규칙이 붙지 않는다");
-  const ev = pairPlan(q['사건 판정']);
-  assert.equal(ev.shape, 'event');
-  assert.deepEqual(ev.eventFields, ['연애·결혼']);
-  assert.equal(ev.completeness.grade, '충분');
-  assert.equal(pairPlan('우리 내년에 결혼하게 될까?').shape, 'event');
-  assert.equal(pairPlan('헤어질까 말까').shape, 'compare');
-  for (const k of ['어디서 부딪칠까요?', '오래 갈까요?', '서로 뭘 채워주나요?', '일로 만나면', '갈리는 지점']) assert.equal(pairPlan(q[k]).shape, 'pair', k);
-  for (const k of Object.keys(q)) assert.ok(pairPlan(q[k]).modules.includes('pair'), k);
-  // 일로 만나는 사이는 연애·결혼 근거로 대신하지 않는다
-  const work = pairPlan(q['일로 만나면']);
-  assert.ok(!work.modules.includes('love'), work.modules.join());
-  assert.match(planNote(work, ''), /- 동업: /);
-  assert.match(planNote(pairPlan(q['어디서 부딪칠까요?']), ''), /- 궁합: 체계별로 견준 값/);
+test('지침식 빠른 질문 — 개인은 연간 리딩부터, 궁합은 궁합 리딩과 사람별 연간 리딩', async () => {
+  const solo = await quickOf('const SOLO_BASE');
+  assert.equal(Object.keys(solo)[0], '연간 리딩');
+  const pair = await quickOf('const PAIR_QUICK');
+  assert.ok(pair['궁합 리딩'] && pair['첫 번째 사람 연간 리딩'] && pair['두 번째 사람 연간 리딩']);
+  // 연간 리딩·궁합은 긴 답 상한을 쓴다
+  for (const q of [solo['연간 리딩'], pair['궁합 리딩'], pair['첫 번째 사람 연간 리딩']]) assert.equal(jichimLong(q), true, q);
 });
 
 test('궁합 문맥에도 근거 번호가 붙고, 시기 겹침에는 [TM] 번호표가 생긴다', async () => {
@@ -483,17 +455,6 @@ test('궁합 문맥에도 근거 번호가 붙고, 시기 겹침에는 [TM] 번�
   assert.equal(tm.length, 6);
   assert.match(formatLedger(tm), /\[TM1\] 두 사람 · 2026 관계 자리 신호: 첫째 .+ \/ 둘째 /);
   assert.equal(formatLedger(tm).match(/결혼 시기 예측이 아니다/g).length, 1);
-});
-
-test('화면은 궁합에도 질문 분석·시기 번호표·점시를 싣는다', async () => {
-  const { readFileSync } = await import('node:fs');
-  const ai = readFileSync('public/unse/src/ai.js', 'utf8');
-  assert.match(ai, /compat \? pairLedger\(compat\)/);
-  assert.match(ai, /pairFocus\(question, session\.compat, session\.lastPlan\)/);
-  assert.match(ai, /if \(pair\) return \{ \.\.\.intentOf\(plan, false\), pair: true \};/);
-  assert.match(ai, /formatLedger\(tm, '근거 번호 — 두 사람의 시기 겹침'\)/);
-  assert.match(ai, /if \(plan\?\.needsHorary\) parts\.push\(formatHorary\(horaryCast\(new Date\(\)\), question\)\);/);
-  assert.match(ai, /map: ledgerMap\(session\.natalLedger, session\.turnLedger\)/);
 });
 
 test('리포트 잘 맞는 일은 가장 유력한 직업 2개까지만(앞선 범주부터)', async () => {

@@ -1,8 +1,8 @@
 /**
  * jichimReading.js — 고정 명반 풀이(AI 없음)를 '지침식' 연간 리딩으로 쓴다(2026-12-07 사용자 요청)
  *
- * AI 지침(app/fortune-ai/prompt.ts JICHIM)과 같은 꼴:
- *   ## 총론 / ## 재물운 / ## 직장·사업운 / ## 가정·건강운 / ## 이성·대인관계 / ## 월별 세운(### 달마다) / ## 근거
+ * 화면(사용자 요청 2026-12-07, 신년운세·궁합 리포트 꼴): 표지(제목·종합 점수·좋은 달·조심할 달·키워드)
+ *   → 월별 물결과 행운 포인트 → 분야 카드(점수·좋은/조심할 흐름·이렇게 하세요) → 월별 카드 → 근거 부록
  * - 기간: 기준일이 든 절기월부터 12개월 뒤 달까지(jichim.js periodLines 와 같은 창)
  * - 길·흉을 함께 적고, 흉 신호 뒤에는 피할 행동 한 줄
  * - 강도: 같은 분야·같은 방향을 서로 다른 체계 둘 이상이 가리키면 [강], 하나면 [중],
@@ -17,7 +17,6 @@ import { stemPair, branchPair, STEMS, BRANCHES } from './hires/relations.js';
 import { natalPack } from './hires/western.js';
 import { yearDirections } from './systems/gujeong.js';
 import { baseDateOf } from './jichim.js';
-import { renderAnswer } from './answerView.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const safe = (fn, fb = null) => { try { return fn(); } catch { return fb; } };
@@ -177,6 +176,7 @@ export function collectSignals(r) {
   const Ys = W.years.map((y) => [y, safe(() => yearlyTiming(r, y))]).filter(([, Y]) => Y);
   const period = [];
   const months = [];
+  const dirsByYear = {};
 
   for (const [y, Y] of Ys) {
     const from = y === W.years[0] ? W.start : `${y}-01-01`;
@@ -198,7 +198,7 @@ export function collectSignals(r) {
       const head = `사주 ${d0}~ ${m.term} 월운 ${m.pillar}(${m.god})`;
       const sig = sajuDomains(m.god, gender).map((s) => ({ ...s, sys: '사주', basis: head, when: ym(d0) }));
       sig.push(...relSignals(m.rel, '사주', ym(d0), head));
-      months.push({ from: d0, term: m.term, signals: sig });
+      months.push({ from: d0, term: m.term, god: m.god, signals: sig });
     }
     // 자미 유년 사화
     if (longYear && I.timeKnown !== false) {
@@ -217,9 +217,9 @@ export function collectSignals(r) {
       const N = NATAL[a.natal];
       if (!N) continue;
       if (a.mover === '목성' && SOFT.has(a.aspect)) {
-        period.push({ d: N[0], good: true, sys: '서양', when: ym(ex), text: `${N[1]}에서 도움과 기회가 커지는 시기입니다`, basis: `서양 트랜짓 목성 ${a.aspect} 출생 ${a.natal} (정확 ${ex})` });
+        period.push({ d: N[0], good: true, sys: '서양', when: ym(ex), date: ex, text: `${N[1]}에서 도움과 기회가 커지는 시기입니다`, basis: `서양 트랜짓 목성 ${a.aspect} 출생 ${a.natal} (정확 ${ex})` });
       } else if (SLOW[a.mover] && HARD.has(a.aspect)) {
-        period.push({ d: N[0], good: false, sys: '서양', when: ym(ex), text: `${N[1]}에 ${SLOW[a.mover][0]}`, avoid: SLOW[a.mover][1], basis: `서양 트랜짓 ${a.mover} ${a.aspect} 출생 ${a.natal} (정확 ${ex})` });
+        period.push({ d: N[0], good: false, sys: '서양', when: ym(ex), date: ex, text: `${N[1]}에 ${SLOW[a.mover][0]}`, avoid: SLOW[a.mover][1], basis: `서양 트랜짓 ${a.mover} ${a.aspect} 출생 ${a.natal} (정확 ${ex})` });
       }
     }
     // 서양 일식·월식 — 출생점에 닿을 때만
@@ -227,7 +227,7 @@ export function collectSignals(r) {
       if (!e.personalHit || e.date < W.start || e.date > W.end) continue;
       const hit = e.hits?.[0];
       const N = NATAL[hit?.natal] ?? ['가정', '생활'];
-      period.push({ d: N[0], good: false, sys: '서양', when: ym(e.date), strong: true, text: `${N[1]}에 방향이 바뀌는 일이 생기기 쉽습니다`, avoid: '이 무렵에는 새로 시작하기보다 정리부터 하세요',
+      period.push({ d: N[0], good: false, sys: '서양', when: ym(e.date), date: e.date, strong: true, text: `${N[1]}에 방향이 바뀌는 일이 생기기 쉽습니다`, avoid: '이 무렵에는 새로 시작하기보다 정리부터 하세요',
         basis: `서양 ${e.date} ${e.eclipseType ?? ''}${e.kind} ${e.point} × 출생 ${(e.hits ?? []).map((x) => `${x.natal} ${x.aspect} ${x.orb}°`).join('·')}` });
     }
     // 베딕 안타르다샤(기간 안에 걸친 것)
@@ -236,7 +236,7 @@ export function collectSignals(r) {
       if (period.some((p) => p.adKey === `${a.lord}${a.from}`)) continue;
       const H = HOUSE[a.placed];
       if (!H) continue;
-      period.push({ d: H[0], good: H[1], sys: '베딕', when: ym(a.from < W.start ? W.start : a.from), text: H[2], avoid: H[3], symbol: low, adKey: `${a.lord}${a.from}`,
+      period.push({ d: H[0], good: H[1], sys: '베딕', when: ym(a.from < W.start ? W.start : a.from), date: a.from < W.start ? W.start : a.from, text: H[2], avoid: H[3], symbol: low, adKey: `${a.lord}${a.from}`,
         basis: `베딕 AD ${a.lord} ${a.from}~${a.to} · ${a.placed}하우스 배치${a.owns?.length ? `·${a.owns.join('·')}하우스 주인` : ''}${low ? ' (저신뢰)' : ''}` });
     }
     // 베딕 목성·토성 이동 — 달 기준 하우스(라그나와 무관)
@@ -245,9 +245,9 @@ export function collectSignals(r) {
       const h = g.house_moon;
       if (g.planet === '목성' && [2, 5, 7, 9, 11].includes(h)) {
         const H = HOUSE[h];
-        period.push({ d: H[0], good: true, sys: '베딕', when: ym(g.date), text: H[2], basis: `베딕 목성 ${g.sign} 진입 ${g.date} · 달에서 ${h}번째` });
+        period.push({ d: H[0], good: true, sys: '베딕', when: ym(g.date), date: g.date, text: H[2], basis: `베딕 목성 ${g.sign} 진입 ${g.date} · 달에서 ${h}번째` });
       } else if (g.planet === '토성' && [12, 1, 8].includes(h)) {
-        period.push({ d: '가정', good: false, sys: '베딕', when: ym(g.date), text: '몸과 마음이 무거워지기 쉬운 시기에 들어섭니다', avoid: '일을 늘리지 말고 쉬는 시간을 일정에 먼저 넣으세요', basis: `베딕 토성 ${g.sign} 진입 ${g.date} · 달에서 ${h}번째` });
+        period.push({ d: '가정', good: false, sys: '베딕', when: ym(g.date), date: g.date, text: '몸과 마음이 무거워지기 쉬운 시기에 들어섭니다', avoid: '일을 늘리지 말고 쉬는 시간을 일정에 먼저 넣으세요', basis: `베딕 토성 ${g.sign} 진입 ${g.date} · 달에서 ${h}번째` });
       }
     }
     // 구성 — 연반
@@ -256,6 +256,7 @@ export function collectSignals(r) {
         period.push({ d: '가정', good: false, sys: '구성', when: `${y}`, text: '이사·이직처럼 자리를 옮기는 일은 결과가 흔들리기 쉽습니다', avoid: '꼭 옮겨야 하면 길한 방향을 고르고 날짜를 넉넉히 잡으세요', basis: `구성 ${y} 본명성 중궁` });
       }
       const dirs = safe(() => yearDirections(I.sajuYear, y));
+      if (dirs) dirsByYear[y] = dirs;
       if (dirs?.good?.length) {
         period.push({ d: '가정', good: true, sys: '구성', when: `${y}`, text: `이사·여행 방향은 ${dirs.good.map((x) => x.dir).join('·')}쪽이 낫습니다`,
           avoid: dirs.bad?.length ? `${dirs.bad.map((x) => x.dir).join('·')}쪽으로 옮기는 일은 피하세요` : undefined,
@@ -284,11 +285,11 @@ export function collectSignals(r) {
   for (const m of months) m.when = ym(m.from);
   // 달 단위 사건(트랜짓·식·다샤)을 그 달 칸에도 붙인다
   for (const s of period) {
-    if (!s.when || s.when.length !== 7) continue;
-    const m = [...months].reverse().find((x) => ym(x.from) <= s.when);
+    if (!s.date) continue;
+    const m = [...months].reverse().find((x) => x.from <= s.date);
     if (m) m.signals.push({ ...s, when: m.when, event: true });
   }
-  return { window: W, low, pyear, period, months };
+  return { window: W, low, pyear, pYear: pY, period, months, dirsByYear, weak };
 }
 
 // ─── 강도 ─────────────────────────────────────────────────
@@ -308,83 +309,231 @@ export function strengthOf(all, s) {
   return agree(all, s) >= 2 || s.strong || s.weight >= 2 ? '강' : '중';
 }
 
-// ─── 글 ───────────────────────────────────────────────────
-const whenText = (w) => (!w ? '' : w.length === 4 ? `${w}년` : `${Number(w.slice(0, 4))}년 ${Number(w.slice(5, 7))}월 무렵`);
-const line = (all, s, { when = true } = {}) => {
-  const t = `- [${strengthOf(all, s)}] ${when && s.when ? `${whenText(s.when)} — ` : ''}${s.text}.`;
-  return s.good || !s.avoid ? t : `${t}\n  피할 것: ${s.avoid}.`;
-};
+// ─── 리포트 재료 — 점수·제목·행운 포인트 ─────────────────────
 const RANK = { 강: 0, 중: 1, 상징: 2 };
+const W8 = { 강: 1.5, 중: 1, 상징: 0.4 };
 const byRank = (all) => (a, b) => RANK[strengthOf(all, a)] - RANK[strengthOf(all, b)];
 /** 같은 문장은 한 번만 — 해가 바뀌어 되풀이된 것은 첫 줄만 */
 const uniq = (xs) => xs.filter((x, i) => xs.findIndex((y) => y.text === x.text && y.good === x.good) === i);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+const whenText = (w) => (!w ? '' : w.length === 4 ? `${Number(w)}년` : `${Number(w.slice(5, 7))}월 무렵`);
+const net = (all, xs) => xs.reduce((n, s) => n + (s.good ? 1 : -1) * W8[strengthOf(all, s)], 0);
 
-/** 한 사람의 지침식 연간 리딩(마크다운) */
-export function jichimReadingText(r) {
-  const S = collectSignals(r);
-  const all = S.period;
-  const W = S.window;
-  const out = [];
+const DOMAIN_NAME = { 재물: '재물', 직장: '직장·사업', 가정: '가정·건강', 이성: '이성·대인관계' };
+const KEYWORD = { 재물: '재물 상승', 직장: '일의 인정', 가정: '집과 몸의 안정', 이성: '관계의 결실' };
+const PTITLE = {
+  1: '새로 시작하는 해', 2: '함께 맞춰 가는 해', 3: '드러내고 알리는 해', 4: '기초를 다지는 해', 5: '변화가 많은 해',
+  6: '집과 책임을 챙기는 해', 7: '돌아보고 배우는 해', 8: '심은 만큼 거두는 해', 9: '매듭짓고 넘어가는 해',
+};
+/** 달 제목 — 그달 사주 십신이 기본, 흐름이 반대로 크면 분야 제목 */
+const GOD_TITLE = {
+  정재: '꾸준히 모이는 돈', 편재: '돈이 도는 달', 정관: '인정받는 달', 편관: '무거운 압박', 식신: '재주가 빛나는 달',
+  상관: '말조심', 정인: '문서와 도움', 편인: '쉬어 가는 달', 비견: '나가는 돈 주의', 겁재: '지출 경계',
+};
+const DOMAIN_MONTH = {
+  true: { 재물: '돈이 도는 달', 직장: '일이 풀리는 달', 가정: '편안해지는 달', 이성: '가까워지는 달' },
+  false: { 재물: '지출 조심', 직장: '일의 압박', 가정: '몸과 집 조심', 이성: '말다툼 조심' },
+};
+const sentence = (t) => (/[.!?]$/.test(t) ? t : `${t}.`);
+const tagged = (all, s, when = true) => ({ text: `${when && s.when ? `${whenText(s.when)} ` : ''}${s.text}`, tag: strengthOf(all, s) });
 
-  // 총론
-  const goods = uniq(all.filter((s) => s.good && !s.symbol)).sort(byRank(all));
-  const bads = uniq(all.filter((s) => !s.good && !s.symbol)).sort(byRank(all));
-  out.push('## 총론');
-  out.push(`${W.start}부터 ${W.end.slice(0, 7).replace('-', '년 ')}월까지 열두 달을 봅니다.${S.low ? ' 출생 시각이 불확실하거나 별자리 경계에 걸려, 시각에 기대는 풀이는 [상징]으로 낮춰 적었습니다.' : ''}`);
-  if (S.pyear) out.push(`- [중] 올해는 ${S.pyear.text}.`);
-  const tally = (good) => DOMAINS.map((d) => [d, all.filter((s) => s.d === d && s.good === good && !s.symbol).length]).sort((a, b) => b[1] - a[1]);
-  const [bestD] = tally(true); const [worstD] = tally(false);
-  if (bestD?.[1]) out.push(`- 가장 힘이 실리는 쪽은 **${DOMAIN_TITLE[bestD[0]].replace('운', '')}** 입니다. ${goods.find((s) => s.d === bestD[0])?.text ?? ''}.`);
-  if (worstD?.[1]) {
-    const b = bads.find((s) => s.d === worstD[0]);
-    out.push(`- 가장 조심할 쪽은 **${DOMAIN_TITLE[worstD[0]].replace('운', '')}** 입니다. ${b?.text ?? ''}.${b?.avoid ? `\n  피할 것: ${b.avoid}.` : ''}`);
-  }
-
-  // 분야별
-  for (const d of DOMAINS) {
-    out.push('', `## ${DOMAIN_TITLE[d]}`);
-    const g = uniq(all.filter((s) => s.d === d && s.good)).sort(byRank(all)).slice(0, 4);
-    const b = uniq(all.filter((s) => s.d === d && !s.good)).sort(byRank(all)).slice(0, 3);
-    if (!g.length && !b.length) { out.push('이 기간에 두드러진 신호가 없습니다. 지금 하던 대로 이어 가도 됩니다.'); continue; }
-    if (g.length) out.push('**좋은 흐름**', ...g.map((s) => line(all, s)));
-    if (b.length) out.push('', '**조심할 흐름**', ...b.map((s) => line(all, s)));
-  }
-
-  // 월별 세운
-  out.push('', '## 월별 세운');
-  for (const m of S.months) {
-    const [yy, mm, dd] = m.from.split('-').map(Number);
-    out.push(`### ${yy}년 ${mm}월 (${mm}월 ${dd}일 ${m.term}부터)`);
+function monthRows(S) {
+  return S.months.map((m, i) => {
     const sig = uniq(m.signals);
-    if (!sig.length) { out.push('큰 신호 없이 지나가는 달입니다.'); continue; }
-    const mAll = m.signals;
-    for (const s of sig.filter((x) => x.good).concat(sig.filter((x) => !x.good)).slice(0, 4)) out.push(line(mAll, s, { when: false }));
-  }
-
-  // 근거
-  out.push('', '## 근거 — 분야별');
-  if (S.pyear) out.push(`- 총론: ${S.pyear.basis}`);
-  for (const d of DOMAINS) {
-    const b = [...new Set(all.filter((s) => s.d === d).map((s) => s.basis))];
-    if (b.length) out.push(`- ${DOMAIN_TITLE[d]}: ${b.join(' / ')}`);
-  }
-  out.push('', '## 근거 — 월별');
-  for (const m of S.months) {
-    const b = [...new Set(m.signals.map((s) => s.basis))];
-    out.push(`- ${m.from.slice(0, 7)}: ${b.join(' / ') || '신호 없음'}`);
-  }
-  out.push('', '[강] 서로 다른 체계 둘 이상이 같은 쪽을 가리킴 · [중] 한 체계 · [상징] 상징 대응이거나 출생 시각에 민감한 풀이');
-  return out.join('\n');
+    const all = m.signals;
+    const score = clamp(50 + 7 * net(all, sig), 22, 90);
+    const godGood = GOD[m.god]?.[1];
+    let title = GOD_TITLE[m.god] ?? '';
+    if (sig.some((s) => s.strong)) title = '전환점의 달';
+    else if (godGood !== undefined && (score >= 60) !== godGood && Math.abs(score - 50) >= 14) {
+      const by = DOMAINS.map((d) => [d, net(all, sig.filter((s) => s.d === d))]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+      title = DOMAIN_MONTH[by[1] > 0][by[0]];
+    }
+    const goods = sig.filter((s) => s.good).sort(byRank(all)).slice(0, 2);
+    const bads = sig.filter((s) => !s.good).sort(byRank(all)).slice(0, 2);
+    const next = S.months[i + 1]?.from;
+    const [yy, mm, dd] = m.from.split('-').map(Number);
+    const repeat = S.months.some((x, k) => k !== i && Number(x.from.slice(5, 7)) === mm);
+    const mainY = Number(S.window.end.slice(0, 4));
+    return {
+      from: m.from, label: repeat && yy !== mainY ? `${yy}년 ${mm}월` : `${mm}월`, month: mm,
+      range: `${m.from.slice(0, 4)}.${p2(mm)}.${p2(dd)}–${next ? `${next.slice(5, 7)}.${p2(Number(next.slice(8, 10)) - 1)}` : ''}`,
+      title, score,
+      lines: [...goods, ...bads].map((s) => tagged(all, s, false)),
+      lead: tagged(all, (score >= 50 ? goods[0] ?? bads[0] : bads[0] ?? goods[0]) ?? { text: '' }, false),
+      avoid: bads.find((s) => s.avoid)?.avoid ?? '',
+      basis: [...new Set(m.signals.map((s) => s.basis))],
+      signals: sig,
+    };
+  });
 }
 
-const NOTE = `<p class="rp-note">여러 점술의 계산을 정해진 규칙으로 모은 재미용 풀이이며 과학적으로 검증된 예측이 아니에요.
-  이직·투자·건강·관계 결정에서는 현실 조건과 객관적 자료를 우선해 주세요.</p>`;
+/** 한 사람의 리포트 재료 */
+export function buildReport(r) {
+  const S = collectSignals(r);
+  const all = S.period;
+  const months = monthRows(S);
+  const W = S.window;
+  const mainYear = Number(W.end.slice(0, 4));
+  // 분야 점수 — 기간 신호 + 달 신호(절반 무게)
+  const domains = DOMAINS.map((d) => {
+    const ps = uniq(all.filter((s) => s.d === d));
+    const ms = months.flatMap((m) => m.signals.filter((s) => s.d === d && !s.event));
+    const v = net(all, ps) + 0.35 * ms.reduce((n, s) => n + (s.good ? 1 : -1), 0);
+    const good = ps.filter((s) => s.good).sort(byRank(all)).slice(0, 4);
+    const bad = ps.filter((s) => !s.good).sort(byRank(all)).slice(0, 3);
+    return {
+      d, name: DOMAIN_NAME[d], score: clamp(50 + 6 * v, 25, 90),
+      good: good.map((s) => tagged(all, s)), bad: bad.map((s) => tagged(all, s)),
+      tip: bad.find((s) => s.avoid)?.avoid ?? '지금 흐름을 그대로 이어 가면 됩니다',
+      basis: [...new Set(ps.map((s) => s.basis))],
+      lead: (good[0] ?? bad[0])?.text ?? '',
+    };
+  });
+  const ranked = [...domains].sort((a, b) => b.score - a.score);
+  for (const x of domains) {
+    const rank = ranked.indexOf(x);
+    x.headline = rank === 0 ? '네 분야 중 가장 강합니다.' : rank === 3 && x.score < 55 ? '네 분야 중 가장 조심할 쪽입니다.'
+      : x.score >= 55 ? '좋은 기운이 조금 더 큽니다.' : '조심할 기운이 조금 더 큽니다.';
+  }
+  const byScore = [...months].sort((a, b) => b.score - a.score);
+  const best = byScore.slice(0, 3), worst = [...byScore].reverse().slice(0, 3);
+  const peak = best[0], low = worst[0];
+  const total = clamp(months.reduce((n, m) => n + m.score, 0) / (months.length || 1) * 0.6 + ranked.reduce((n, x) => n + x.score, 0) / 4 * 0.4, 20, 92);
+  const one = low && peak && low.from < peak.from
+    ? `${low.label}만 잘 넘기면 <b>${peak.label}에 한 해의 정점</b>을 맞습니다.`
+    : `<b>${peak?.label}에 한 해의 정점</b>을 맞고, ${low?.label}에는 속도를 늦추는 편이 좋습니다.`;
+  const money = [...months].sort((a, b) => net(b.signals, b.signals.filter((s) => s.d === '재물')) - net(a.signals, a.signals.filter((s) => s.d === '재물'))).slice(0, 2);
+  const dirs = S.dirsByYear[mainYear] ?? Object.values(S.dirsByYear)[0];
+  const E = ELEM[S.weak];
+  return {
+    window: W, year: mainYear, low: S.low, total,
+    title: `${mainYear}년, ${PTITLE[S.pYear] ?? '흐름을 읽는 해'}`,
+    one: `${one} 가장 힘이 실리는 쪽은 <b>${ranked[0].name}</b>입니다.`,
+    keys: { best: best.map((m) => m.label), worst: worst.map((m) => m.label), keyword: ranked.slice(0, 2).map((x) => KEYWORD[x.d]) },
+    lucky: [
+      ['행운의 방향', dirs?.good?.slice(0, 2).map((x) => x.dir).join('·') || '—'],
+      ['도와주는 사람', E ? `${E.init} 소리 성씨` : '—'],
+      ['돈이 크게 도는 달', money.map((m) => m.label).join(' · ')],
+      ['몸 관리 포인트', E?.body ?? '—'],
+    ],
+    domains, months, peak: peak?.from, lowest: low?.from,
+    pyear: S.pyear, totalBasis: [S.pyear?.basis, ...(dirs ? [`구성 ${mainYear} 길방 ${dirs.good.map((x) => x.dir).join('·')} / 흉방 ${(dirs.bad ?? []).map((x) => x.dir).join('·')}`] : [])].filter(Boolean),
+  };
+}
 
-/** 개인 명반 풀이 HTML */
-export function renderJichimReading(r) {
-  let text = '';
-  try { text = jichimReadingText(r); } catch (err) { console.warn('jichim reading', err); return ''; }
-  return `<section class="sz sz-jichim" aria-label="명반 풀이"><div class="ai-answer">${renderAnswer(text)}</div>${NOTE}</section>`;
+// ─── 그리기 — 책도장 팔레트(style.css .jr-*) ──────────────────
+const TAGC = { 강: 'k', 중: 'm', 상징: 's' };
+const sup = (t) => `<sup class="jr-t jr-t-${TAGC[t]}">${t}</sup>`;
+const para = (x) => `<p>${esc(sentence(x.text))}${sup(x.tag)}</p>`;
+const tone = (v) => (v >= 55 ? 'good' : 'bad');
+
+function ring(v, size, stroke, cls = '') {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  return `<svg class="jr-ring ${cls}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" class="jr-ring-bg" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" class="jr-ring-v jr-${tone(v)}" stroke-width="${stroke}" stroke-linecap="round"
+      stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+}
+
+/** 월별 물결 — 고정 viewBox SVG(화면 폭에 맞춰 늘어난다) */
+function wave(months, label) {
+  const W = 640, H = 230, L = 18, R = 18, T = 28, B = 34, n = months.length;
+  if (!n) return '';
+  const iw = W - L - R, ih = H - T - B;
+  const x = (i) => L + iw * (i + 0.5) / n, y = (v) => T + ih * (1 - (v - 20) / 72);
+  const p = months.map((m, i) => [x(i), y(m.score)]);
+  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
+  for (let i = 1; i < n; i++) { const a = p[i - 1], b = p[i], cx = ((a[0] + b[0]) / 2).toFixed(1); d += ` C${cx},${a[1].toFixed(1)} ${cx},${b[1].toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}`; }
+  const base = T + ih;
+  const dots = p.map((q, i) => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="6" class="jr-dot jr-${tone(months[i].score)}"/>`
+    + `<text x="${q[0].toFixed(1)}" y="${H - 8}" text-anchor="middle" class="jr-ax">${months[i].month}</text>`).join('');
+  return `<svg class="jr-wave" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">
+    <path d="${d} L${p[n - 1][0].toFixed(1)},${base} L${p[0][0].toFixed(1)},${base}Z" class="jr-area"/>
+    <line x1="${L}" x2="${W - R}" y1="${y(55).toFixed(1)}" y2="${y(55).toFixed(1)}" class="jr-mid"/>
+    <path d="${d}" fill="none" class="jr-line"/>${dots}</svg>`;
+}
+
+const LEGEND = `<p class="jr-legend">문장 끝 작은 표시는 판정의 확신도예요. ${sup('강')} 여러 점술이 같은 쪽을 가리킴 · ${sup('중')} 한 가지 점술의 근거 · ${sup('상징')} 상징을 풀어 낸 재미용 해석</p>`;
+
+function cover({ who, title, one, score, scoreLabel, keys }) {
+  return `<section class="jr-cover">
+    <div class="jr-cv"><div>
+      <p class="jr-who">${esc(who)}</p>
+      <h3 class="jr-title">${esc(title)}</h3>
+      <p class="jr-one">${one}</p>
+    </div>
+    <div class="jr-big" aria-label="${esc(scoreLabel)} ${score}점">${ring(score, 160, 14, 'jr-ring-big')}<div class="jr-big-n"><b>${score}</b><span>${esc(scoreLabel)}</span></div></div></div>
+    <div class="jr-keys">${keys.map(([k, v]) => `<div class="jr-key"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join('')}</div>
+  </section>`;
+}
+
+function flowCard(title, hint, months, lucky, legend) {
+  const top = [...months].sort((a, b) => b.score - a.score)[0], lo = [...months].sort((a, b) => a.score - b.score)[0];
+  return `<section class="jr-card">
+    <h4 class="jr-h">${esc(title)}</h4><p class="jr-hint">${esc(hint)}</p>
+    ${wave(months, `월별 흐름. ${top?.label ?? ''}이 가장 높고 ${lo?.label ?? ''}이 가장 낮습니다.`)}
+    <p class="jr-legend2"><span><i class="jr-good"></i>${esc(legend[0])}</span><span><i class="jr-bad"></i>${esc(legend[1])}</span></p>
+    <div class="jr-lucky">${lucky.map(([k, v]) => `<div class="jr-lk"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join('')}</div>
+  </section>`;
+}
+
+function domainCard(x, labels = ['좋은 기운', '조심할 기운']) {
+  return `<section class="jr-card">
+    <div class="jr-sec"><div class="jr-mini">${ring(x.score, 88, 9)}<b class="jr-${tone(x.score)}-t">${x.score}</b></div>
+      <div><p class="jr-lab">${esc(x.name)} · ${labels[0]} ${x.score} : ${labels[1]} ${100 - x.score}</p><h4 class="jr-h">${esc(x.headline)}</h4></div></div>
+    <div class="jr-two">
+      <div class="jr-box jr-box-good"><h5>좋은 흐름</h5>${x.good.map(para).join('') || '<p>두드러진 신호가 없어요.</p>'}</div>
+      <div class="jr-box jr-box-bad"><h5>조심할 흐름</h5>${x.bad.map(para).join('') || '<p>두드러진 신호가 없어요.</p>'}</div>
+    </div>
+    <p class="jr-tip"><b>이렇게 하세요</b><span>${esc(sentence(x.tip))}</span></p>
+  </section>`;
+}
+
+function monthCards(months, { peak, lowest, peakLabel = '올해 최고의 달', lowLabel = '가장 조심할 달' } = {}) {
+  return `<div class="jr-grid">${months.map((m) => {
+    const cls = m.from === peak ? ' jr-top' : m.from === lowest ? ' jr-low' : '';
+    const badge = m.from === peak ? `<span class="jr-badge jr-badge-good">${peakLabel}</span>` : m.from === lowest ? `<span class="jr-badge jr-badge-bad">${lowLabel}</span>` : '';
+    const body = m.lines.map((x) => `${esc(sentence(x.text))}${sup(x.tag)}`).join(' ') + (m.avoid ? ` ${esc(sentence(m.avoid))}` : '');
+    return `<article class="jr-mo${cls}">
+      <div class="jr-mh"><b>${esc(m.label)}</b><span>${esc(m.range)}</span></div>${badge}
+      <h5>${esc(m.title)}</h5>
+      <div class="jr-barrow"><div class="jr-bar"><i class="jr-${tone(m.score)}" style="width:${m.score}%"></i></div><span class="jr-${tone(m.score)}-t">${m.score}점</span></div>
+      <p>${body || '큰 신호 없이 지나가는 달이에요.'}</p></article>`;
+  }).join('')}</div>`;
+}
+
+function basisBlock(groups) {
+  return `<details class="jr-basis"><summary>판정 근거 보기 (전문가용 부록)</summary>${groups.filter(([, xs]) => xs.length)
+    .map(([h, xs]) => `<h5>${esc(h)}</h5><p>${xs.map(esc).join(' / ')}</p>`).join('')}</details>`;
+}
+
+const NOTE = `<p class="rp-note">출생 정보로 계산한 사주·자미두수·서양 점성술·인도 점성술·구성기학·수비학 값을 정해진 규칙으로 모은 재미용 풀이예요.
+  현실의 직업·재산·관계 정보는 반영하지 않았고, 과학적으로 검증된 예측이 아니에요. 중요한 결정은 실제 상황과 전문가 조언을 우선해 주세요.</p>`;
+
+function personBody(R) {
+  const lowNote = R.low ? '<p class="jr-hint">출생 시각이 불확실하거나 별자리 경계에 걸려, 시각에 기대는 풀이는 [상징]으로 낮춰 적었어요.</p>' : '';
+  return `${flowCard('한 해 운의 흐름', `${R.window.start.replace(/-/g, '.')}부터 ${R.window.end.slice(0, 7).replace('-', '년 ')}월까지, 달마다 좋은 기운이 얼마나 강한지 점수로 나타냈어요.`,
+      R.months, R.lucky, ['좋은 기운이 큰 달', '조심이 필요한 달'])}
+    ${LEGEND}${lowNote}
+    ${R.domains.map((x) => domainCard(x)).join('')}
+    <section class="jr-card"><h4 class="jr-h">월별 운세</h4><p class="jr-hint">달은 24절기 기준이에요. 예를 들어 3월은 경칩(3월 6일 무렵)부터 청명 전날까지예요.</p>
+      ${monthCards(R.months, { peak: R.peak, lowest: R.lowest })}</section>
+    <section class="jr-card">${basisBlock([['총론', R.totalBasis], ...R.domains.map((x) => [x.name, x.basis]), ['월별', R.months.map((m) => `${m.from.slice(0, 7)}: ${m.basis.join(' · ') || '신호 없음'}`)]])}</section>`;
+}
+
+/** 개인 명반 풀이 HTML — 표지 · 흐름 · 분야 카드 · 월별 카드 · 근거 */
+export function renderJichimReading(r, name = '') {
+  try {
+    const R = buildReport(r);
+    return `<section class="sz jr" aria-label="명반 풀이">
+      ${cover({
+        who: `${name ? `${name} 님 · ` : ''}${R.year}년 운세 · ${R.window.start.replace(/-/g, '.')} 기준`,
+        title: R.title, one: R.one, score: R.total, scoreLabel: '종합 운세 점수',
+        keys: [['가장 좋은 달', R.keys.best.join(' · ')], ['조심할 달', R.keys.worst.join(' · ')], ['올해의 키워드', R.keys.keyword.join(' · ')]],
+      })}
+      ${personBody(R)}${NOTE}</section>`;
+  } catch (err) { console.warn('jichim reading', err); return ''; }
 }
 
 // ─── 궁합 ─────────────────────────────────────────────────
@@ -395,7 +544,8 @@ const SYN_TEXT = {
   '태양달': ['한 사람이 이끌고 다른 사람이 편히 따르는 짝입니다', '생활 습관과 기분이 엇갈리기 쉽습니다', '집안일·생활 규칙은 말로 미리 정해 두세요'],
   '달달': ['마음이 편안하게 통하기 쉽습니다', '기분이 서로 엇갈리는 날이 잦기 쉽습니다', '기분 상한 날에는 큰 이야기를 미루세요'],
   '금성금성': ['좋아하는 것과 취향이 잘 맞습니다', '취향이 달라 데이트·소비에서 엇갈리기 쉽습니다', '돈 쓰는 기준은 미리 맞춰 두세요'],
-  '토성': ['오래 가는 책임감 있는 관계가 되기 쉽습니다', '한쪽이 다른 쪽을 답답하게 느끼기 쉽습니다', '잔소리보다 부탁하는 말투를 쓰세요'],
+  '태양태양': ['서로를 있는 그대로 알아보기 쉽습니다', '자존심이 정면으로 부딪치기 쉽습니다', '누가 먼저 사과할지 다투지 말고 먼저 말 거는 쪽을 정해 두세요'],
+  '토성': ['크게 싸워도 쉽게 놓지 않는 책임감 있는 관계입니다', '한쪽이 다른 쪽을 답답하게 느끼기 쉽습니다', '잔소리보다 부탁하는 말투를 쓰세요'],
 };
 function synastry(rA, rB) {
   const pa = natalPack(rA.input).pos, pb = natalPack(rB.input).pos;
@@ -409,76 +559,112 @@ function synastry(rA, rB) {
     for (const [deg, name] of SYN_ASPECTS) {
       const orb = Math.abs(d - deg);
       if (orb > 3) continue;
-      const good = name === '육각' || name === '삼각' || (name === '합' && key !== '토성');
+      const good = name === '육각' || name === '삼각' || (name === '합' && key !== '토성' && key !== '태양태양');
       const T = SYN_TEXT[key];
       out.push({ d: '이성', good, sys: '서양', text: good ? T[0] : T[1], avoid: good ? undefined : T[2], basis: `시너스트리 A ${x}–B ${y} ${name} ${orb.toFixed(1)}°`, orb });
     }
   }
-  return out.sort((a, b) => a.orb - b.orb).slice(0, 4);
+  return out.sort((a, b) => a.orb - b.orb).slice(0, 5);
 }
 const SEAT_PAIR = [
-  ['dayBranch', '일지', '함께 사는 생활의 호흡이 잘 맞습니다', '함께 지낼수록 생활 습관이 부딪치기 쉽습니다', '집안일·잠·식사 시간 같은 규칙을 먼저 정하세요'],
-  ['yearBranch', '년지', '서로의 집안과 어울리기 쉽습니다', '집안끼리 생각이 달라 신경 쓸 일이 생기기 쉽습니다', '집안 문제는 각자 자기 집 쪽을 맡아 이야기하세요'],
-  ['monthBranch', '월지', '일하는 방식과 사회생활 감각이 비슷합니다', '일·돈 쓰는 방식이 달라 부딪치기 쉽습니다', '공동 지출 기준을 숫자로 정해 두세요'],
+  ['dayBranch', '일지', '이성', '함께 사는 생활의 호흡이 잘 맞습니다', '함께 지낼수록 생활 습관이 부딪치기 쉽습니다', '집안일·잠·식사 시간 같은 규칙을 먼저 정하세요'],
+  ['yearBranch', '년지', '가정', '서로의 집안과 어울리기 쉽습니다', '집안끼리 생각이 달라 신경 쓸 일이 생기기 쉽습니다', '집안 문제는 각자 자기 집 쪽을 맡아 이야기하세요'],
+  ['monthBranch', '월지', '재물', '일하는 방식과 돈 감각이 비슷합니다', '일·돈 쓰는 방식이 달라 부딪치기 쉽습니다', '공동 지출 기준을 숫자로 정해 두세요'],
 ];
 function pairSignals(rA, rB) {
   const a = rA.input, b = rB.input;
   const out = [];
   const sp = stemPair(a.dayStem, b.dayStem);
   if (sp) out.push(sp.good
-    ? { d: '이성', good: true, sys: '사주', text: '처음부터 서로 끌리고 마음을 맞추기 쉽습니다', basis: `일간 ${STEMS[a.dayStem]}${STEMS[b.dayStem]} 천간합` }
-    : { d: '이성', good: false, sys: '사주', text: '생각의 방향이 정면으로 달라 부딪치기 쉽습니다', avoid: '의견이 갈리면 그 자리에서 결론 내지 마세요', basis: `일간 ${STEMS[a.dayStem]}${STEMS[b.dayStem]} 천간충` });
-  for (const [k, name, gt, bt, av] of SEAT_PAIR) {
+    ? { d: '이성', good: true, sys: '사주', text: '타고난 중심 기운이 서로 합을 이뤄 처음부터 끌리고 마음을 맞추기 쉽습니다', basis: `일간 ${STEMS[a.dayStem]}${STEMS[b.dayStem]} 천간합` }
+    : { d: '이성', good: false, sys: '사주', text: '타고난 중심 기운이 정면으로 부딪쳐 생각의 방향이 자주 엇갈립니다', avoid: '의견이 갈리면 그 자리에서 결론 내지 마세요', basis: `일간 ${STEMS[a.dayStem]}${STEMS[b.dayStem]} 천간충` });
+  for (const [k, name, d, gt, bt, av] of SEAT_PAIR) {
     if (a[k] == null || b[k] == null) continue;
     for (const x of branchPair(a[k], b[k])) {
       const bad = BAD_REL.test(x.kind), good = GOOD_REL.test(x.kind);
       if (!bad && !good) continue;
-      out.push({ d: name === '일지' ? '이성' : name === '년지' ? '가정' : '재물', good, sys: '사주', text: good ? gt : bt, avoid: good ? undefined : av, basis: `${name} ${BRANCHES[a[k]]}${BRANCHES[b[k]]} ${x.kind}` });
+      out.push({ d, good, sys: '사주', text: good ? gt : bt, avoid: good ? undefined : av, basis: `${name} ${BRANCHES[a[k]]}${BRANCHES[b[k]]} ${x.kind}` });
     }
   }
   out.push(...safe(() => synastry(rA, rB), []));
   return out;
 }
 
-/** 두 사람의 같은 달 — 둘 다 좋은 달 / 둘 다 조심할 달 */
-function pairMonthsOf(SA, SB) {
-  const score = (m) => m.signals.filter((s) => !s.symbol).reduce((n, s) => n + (s.good ? 1 : -1), 0);
-  const rows = [];
-  for (const m of SA.months) {
-    const o = SB.months.find((x) => x.from === m.from);
-    if (o) rows.push({ from: m.from, a: score(m), b: score(o) });
-  }
-  return { good: rows.filter((x) => x.a > 0 && x.b > 0).map((x) => x.from), bad: rows.filter((x) => x.a < 0 && x.b < 0).map((x) => x.from) };
+/** 궁합 리포트 재료 */
+export function buildPairReport(rA, rB, names = ['첫 번째 사람', '두 번째 사람'], ashta = '') {
+  const RA = buildReport(rA), RB = buildReport(rB);
+  const sig = uniq(pairSignals(rA, rB));
+  const fix = (t) => t.replace(/\bA /, `${names[0]} `).replace(/\bB /, `${names[1]} `);
+  const card = (name, xs, extraGood = [], extraBad = []) => {
+    const g = [...xs.filter((s) => s.good).map((s) => tagged(sig, s, false)), ...extraGood];
+    const b = [...xs.filter((s) => !s.good).map((s) => tagged(sig, s, false)), ...extraBad];
+    const v = g.reduce((n, x) => n + W8[x.tag], 0) - b.reduce((n, x) => n + W8[x.tag], 0);
+    const score = clamp(50 + 9 * v, 25, 90);
+    return { name, score, good: g, bad: b, tip: xs.find((s) => !s.good && s.avoid)?.avoid ?? '지금처럼 서로의 속도를 존중하면 됩니다',
+      basis: xs.map((s) => fix(s.basis)), headline: score >= 60 ? '서로 끌어 주는 힘이 큽니다.' : score >= 45 ? '끌림과 부딪힘이 비슷한 무게입니다.' : '부딪히는 자리가 더 많습니다.' };
+  };
+  // 올해 두 사람 — 각자의 이성·관계 흐름
+  const yearOf = (R, n) => R.domains.find((x) => x.d === '이성');
+  const lA = yearOf(RA), lB = yearOf(RB);
+  const who = (n, xs) => xs.slice(0, 2).map((x) => ({ text: `${n} 님은 ${x.text.replace(/^(\d+년|\d+월 무렵) /, '$1 ')}`, tag: x.tag }));
+  const cards = [
+    card('끌림과 인연', sig.filter((s) => s.d === '이성')),
+    card('돈과 생활', sig.filter((s) => s.d !== '이성')),
+    { ...card('올해 두 사람', [], [...who(names[0], lA.good), ...who(names[1], lB.good)], [...who(names[0], lA.bad), ...who(names[1], lB.bad)]),
+      tip: lA.tip !== '지금 흐름을 그대로 이어 가면 됩니다' ? lA.tip : lB.tip, basis: [...lA.basis, ...lB.basis] },
+  ];
+  const ashtaLine = ashta ? String(ashta).replace(/\s*—.*$/, '') : '';
+  if (ashtaLine) cards[0].basis.push(`베딕 ${ashtaLine}`);
+  // 월별 — 두 사람 같은 절기월
+  const months = RA.months.map((m) => {
+    const o = RB.months.find((x) => x.from === m.from);
+    if (!o) return null;
+    const score = Math.round((m.score + o.score) / 2);
+    const lines = [[names[0], m.lead], [names[1], o.lead]].filter(([, x]) => x?.text).map(([n, x]) => ({ ...x, text: `${n} 님은 ${x.text}` }));
+    const title = m.score >= 60 && o.score >= 60 ? '함께 가까워지는 달' : m.score < 45 && o.score < 45 ? '함께 무거운 달'
+      : Math.abs(m.score - o.score) >= 20 ? '한쪽이 받쳐 줄 달' : m.score + o.score >= 110 ? '순탄한 달' : '서로 맞춰 가는 달';
+    return { ...m, score, title, lines, avoid: m.avoid || o.avoid, basis: [...m.basis.map((b) => `${names[0]}: ${b}`), ...o.basis.map((b) => `${names[1]}: ${b}`)] };
+  }).filter(Boolean);
+  const byScore = [...months].sort((a, b) => b.score - a.score);
+  const best = byScore.slice(0, 3), worst = [...byScore].reverse().slice(0, 3);
+  const total = clamp(cards.reduce((n, x) => n + x.score, 0) / cards.length * 0.6 + months.reduce((n, m) => n + m.score, 0) / (months.length || 1) * 0.4, 20, 92);
+  const g = sig.filter((s) => s.good).length, b = sig.filter((s) => !s.good).length;
+  const title = g > b + 1 ? '서로 끌어 주며 함께 가는 인연' : b > g + 1 ? '부딪히며 단단해지는 인연' : '끌림과 다툼이 함께 있는 인연';
+  const lead = sig.filter((s) => s.good).sort(byRank(sig))[0];
+  const dA = RA.lucky[0][1], dB = RB.lucky[0][1];
+  const common = dA.split('·').filter((x) => dB.split('·').includes(x));
+  const fight = sig.filter((s) => !s.good).sort(byRank(sig))[0];
+  return {
+    names, RA, RB, total, title, cards, months,
+    one: `${lead ? `${esc(sentence(lead.text))} ` : ''}<b>${best[0]?.label ?? ''}</b>에 두 사람 흐름이 함께 가장 좋습니다.`,
+    keys: [['함께 가장 좋은 달', best.map((m) => m.label).join(' · ')], ['함께 조심할 달', worst.map((m) => m.label).join(' · ')],
+      ['두 분의 키워드', `${cards[0].score >= 55 ? '깊은 끌림' : '엇갈리는 마음'} · ${cards[1].score >= 55 ? '닮은 생활 감각' : '돈과 생활 차이'}`]],
+    lucky: [
+      ['두 분의 행운 방향', common.join('·') || `${dA} / ${dB}`],
+      ['다툼 1순위 주제', fight ? { 이성: '말투와 감정', 가정: '집안 문제', 재물: '돈과 생활 방식' }[fight.d] : '특별히 없음'],
+      ['함께 움직일 달', best.slice(0, 2).map((m) => m.label).join(' · ')],
+      ['화해의 열쇠', fight?.avoid?.replace(/[.]$/, '') ?? '하루 미루고 다시 이야기하기'],
+    ],
+    peak: best[0]?.from, lowest: worst[0]?.from,
+  };
 }
-const monthName = (iso) => `${Number(iso.slice(0, 4))}년 ${Number(iso.slice(5, 7))}월`;
 
-/** 궁합 지침식 풀이(마크다운) — 이름은 화면에서만 쓴다 */
-export function jichimPairText(rA, rB, names = ['첫 번째 사람', '두 번째 사람'], ashta = '') {
-  const sig = pairSignals(rA, rB);
-  const SA = collectSignals(rA), SB = collectSignals(rB);
-  const pm = pairMonthsOf(SA, SB);
-  const out = ['## 궁합 총론'];
-  const g = uniq(sig.filter((s) => s.good)), b = uniq(sig.filter((s) => !s.good));
-  if (!g.length && !b.length) out.push('두 사람 사이에 크게 끌어당기거나 부딪치는 자리가 없는, 무난한 짝입니다.');
-  if (g.length) out.push('**잘 맞는 점**', ...g.map((s) => line(sig, s)));
-  if (b.length) out.push('', '**엇갈리기 쉬운 점**', ...b.map((s) => line(sig, s)));
-  out.push('', '## 함께 움직일 달');
-  out.push(pm.good.length ? `- 둘 다 흐름이 좋은 달: ${pm.good.map(monthName).join(', ')}. 여행·이사·큰 약속은 이 달에 잡아 보세요.` : '- 두 사람 모두 흐름이 좋은 달이 겹치지 않습니다. 큰 일정은 한 사람이라도 흐름이 좋은 달에 잡으세요.');
-  if (pm.bad.length) out.push(`- 둘 다 조심할 달: ${pm.bad.map(monthName).join(', ')}.\n  피할 것: 이 달에는 큰 결정과 예민한 이야기를 미루세요.`);
-  out.push('', '## 근거 — 궁합');
-  for (const s of sig) out.push(`- ${s.basis.replace(/\bA /, `${names[0]} `).replace(/\bB /, `${names[1]} `)}`);
-  if (ashta) out.push(`- 베딕 ${ashta}`);
-  out.push(`- 함께 움직일 달: 두 사람 월운·사건 신호의 길흉 합이 같은 방향인 달`);
-  return out.join('\n');
-}
-
-/** 궁합 풀이 HTML — 궁합 + 두 사람 각자의 연간 리딩(펼쳐 보기) */
+/** 궁합 풀이 HTML — 표지 · 관계 흐름 · 궁합 카드 · 월별 궁합 · 근거 · 두 사람 연간 리포트(펼쳐 보기) */
 export function renderJichimPairReading(rA, rB, names = ['첫 번째 사람', '두 번째 사람'], compat = null) {
   try {
     const vedic = compat?.results?.find((x) => x.id === 'vedic');
     const ashta = [vedic?.headline, ...(vedic?.facts ?? []).map((f) => f.value)].find((t) => /아쉬타쿠타|\/\s*36/.test(String(t ?? ''))) ?? '';
-    const pair = renderAnswer(jichimPairText(rA, rB, names, String(ashta)));
-    const one = (r, n) => `<details class="sz-more"><summary>${esc(n)}님 연간 리딩</summary><div class="ai-answer">${renderAnswer(jichimReadingText(r))}</div></details>`;
-    return `<section class="sz sz-jichim" aria-label="궁합 풀이"><div class="ai-answer">${pair}</div>${one(rA, names[0])}${one(rB, names[1])}${NOTE}</section>`;
+    const P = buildPairReport(rA, rB, names, ashta);
+    const one = (R, n) => `<details class="jr-person"><summary>${esc(n)} 님 ${R.year}년 운세 펼쳐 보기</summary>${personBody(R)}</details>`;
+    return `<section class="sz jr" aria-label="궁합 풀이">
+      ${cover({ who: `${names[0]} 님 · ${names[1]} 님 · ${P.RA.year}년 궁합`, title: P.title, one: P.one, score: P.total, scoreLabel: '종합 궁합 점수', keys: P.keys })}
+      ${flowCard('두 사람 관계 온도의 흐름', '달마다 두 사람의 흐름이 얼마나 순탄한지 점수로 나타냈어요.', P.months, P.lucky, ['가까워지는 달', '부딪히기 쉬운 달'])}
+      ${LEGEND}
+      ${P.cards.map((x) => domainCard(x, ['순탄한 기운', '부딪히는 기운'])).join('')}
+      <section class="jr-card"><h4 class="jr-h">월별 궁합</h4><p class="jr-hint">달은 24절기 기준이에요.</p>
+        ${monthCards(P.months, { peak: P.peak, lowest: P.lowest, peakLabel: '함께 최고의 달', lowLabel: '함께 가장 조심할 달' })}</section>
+      <section class="jr-card">${basisBlock([...P.cards.map((x) => [x.name, x.basis]), ['월별', P.months.map((m) => `${m.from.slice(0, 7)}: ${m.basis.join(' · ')}`)]])}</section>
+      ${one(P.RA, names[0])}${one(P.RB, names[1])}
+      ${NOTE}</section>`;
   } catch (err) { console.warn('jichim pair reading', err); return ''; }
 }

@@ -452,7 +452,7 @@ function render(form, r, f) {
     ${renderBookCard(r, f)}
 
     <div class="section-label">명반 풀이</div>
-    ${renderJichimReading(r)}
+    ${renderJichimReading(r, form.name || '')}
 
     ${shareBlock(!!last.shareCard)}
 

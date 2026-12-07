@@ -46,7 +46,7 @@ test('결과는 사주 명반·오늘/이달·책·명반 풀이·AI 순서로 �
   const chart = personalRender.indexOf('${chartPanel(r)}');
   const tabs = personalRender.indexOf('data-tab="today"');
   const books = personalRender.indexOf('${renderBookCard(r, f)}');
-  const reportAt = personalRender.indexOf('${renderJichimReading(r)}');
+  const reportAt = personalRender.indexOf('${renderJichimReading(r, form.name');
   const ai = personalRender.indexOf('AI 명반 해석');
   assert.ok(chart > 0 && tabs > chart && books > tabs && reportAt > books && ai > reportAt);
   // 핵심 요약·발견과 옛 상세 분석은 명반 풀이로 바뀌었다

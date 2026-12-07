@@ -4,50 +4,61 @@ import assert from 'node:assert/strict';
 import { readFortune } from '../../public/unse/src/engine.js';
 import { compareFortune } from '../../public/unse/src/compat.js';
 import {
-  jichimReadingText, jichimPairText, renderJichimReading, renderJichimPairReading, collectSignals, readingWindow,
+  buildReport, buildPairReport, renderJichimReading, renderJichimPairReading, collectSignals, readingWindow,
 } from '../../public/unse/src/jichimReading.js';
 
-// 고정 명반 풀이 — 지침식 연간 리딩(AI 없음, 2026-12-07)
+// 고정 명반 풀이 — 신년운세·궁합 리포트 꼴(AI 없음, 2026-12-07)
 const NOW = new Date('2026-12-07T03:00:00Z');
 const A = { name: '가나다', gender: 'female', year: 1992, month: 1, day: 30, hour: 16, minute: 28, birthPlace: '여주', homePlace: '대전' };
 const B = { name: '라마바', gender: 'male', year: 1999, month: 4, day: 28, hour: 10, minute: 15, birthPlace: '대전', homePlace: '대전' };
 const rA = readFortune(A, { now: NOW });
 const rB = readFortune(B, { now: NOW });
+const text = (html) => html.replace(/<details class="jr-basis">[\s\S]*?<\/details>/g, '').replace(/<[^>]+>/g, ' ');
 
-const sections = (t) => [...t.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
-const body = (t) => t.split(/^## 근거/m)[0];
-
-test('섹션 순서 — 총론·재물·직장·가정건강·이성·월별 세운·근거', () => {
-  const t = jichimReadingText(rA);
-  assert.deepEqual(sections(t), ['총론', '재물운', '직장·사업운', '가정·건강운', '이성·대인관계', '월별 세운', '근거 — 분야별', '근거 — 월별']);
-});
-
-test('월별 세운은 기준일이 든 절기월부터 열세 칸 안 — 기준일 전에 끝난 달은 없다', () => {
+test('월별 칸은 기준일이 든 절기월부터 — 기준일 전에 끝난 달은 없고, 같은 달 이름이 겹치면 해를 붙인다', () => {
   const S = collectSignals(rA);
   assert.equal(readingWindow(rA).start, '2026-12-07');
   assert.equal(S.months[0].from, '2026-12-07');
-  assert.ok(S.months.length >= 12 && S.months.length <= 13, String(S.months.length));
-  const t = jichimReadingText(rA);
-  assert.match(t, /^### 2026년 12월 \(12월 7일 대설부터\)$/m);
-  assert.doesNotMatch(t, /### 2026년 11월/);
+  const R = buildReport(rA);
+  assert.ok(R.months.length >= 12 && R.months.length <= 13, String(R.months.length));
+  assert.equal(R.months[0].label, '2026년 12월');
+  assert.equal(R.months.at(-1).label, '12월');
+  assert.equal(R.months[0].range, '2026.12.07–01.04');
 });
 
-test('줄마다 강도 표시가 있고, 흉 신호 뒤에는 피할 것이 붙는다', () => {
-  const t = body(jichimReadingText(rA));
-  const bullets = t.split('\n').filter((l) => l.startsWith('- ') && !/^- (가장|올해)/.test(l) && !/올해는/.test(l));
-  for (const l of bullets) assert.match(l, /^- \[(강|중|상징)\] /, l);
-  assert.match(t, /피할 것: /);
-  // 좋은 흐름과 조심할 흐름이 함께 나온다
-  assert.match(t, /\*\*좋은 흐름\*\*/);
-  assert.match(t, /\*\*조심할 흐름\*\*/);
+test('리포트 재료 — 제목·종합 점수·좋은 달·조심할 달·키워드·행운 포인트·네 분야', () => {
+  const R = buildReport(rA);
+  assert.match(R.title, /^2027년, /);
+  assert.ok(R.total >= 20 && R.total <= 92);
+  assert.equal(R.keys.best.length, 3);
+  assert.equal(R.keys.worst.length, 3);
+  assert.deepEqual(R.lucky.map(([k]) => k), ['행운의 방향', '도와주는 사람', '돈이 크게 도는 달', '몸 관리 포인트']);
+  assert.deepEqual(R.domains.map((x) => x.name), ['재물', '직장·사업', '가정·건강', '이성·대인관계']);
+  for (const m of R.months) {
+    assert.ok(m.score >= 20 && m.score <= 92, `${m.label} ${m.score}`);
+    assert.ok(m.title, m.label);
+  }
+  // 좋은 달과 조심할 달은 겹치지 않는다
+  assert.equal(R.keys.best.filter((x) => R.keys.worst.includes(x)).length, 0);
 });
 
-test('본문에는 한자·계산 용어가 없고, 계산 용어는 근거 칸에만', () => {
-  const t = jichimReadingText(rA);
-  const b = body(t);
-  assert.doesNotMatch(b, /[一-鿿]/);
-  assert.doesNotMatch(b, /세운 |월운|십신|트랜짓|다샤|하우스|사화|유년|정관|편관|천간|지지|식신|상관/);
-  assert.match(t, /## 근거 — 월별[\s\S]*월운 庚子\(정관\)/);
+test('분야 카드 — 좋은 흐름과 조심할 흐름을 함께, 문장마다 강도 표시, 이렇게 하세요 한 줄', () => {
+  const html = renderJichimReading(rA, '가나다');
+  assert.equal((html.match(/class="jr-box jr-box-good"/g) ?? []).length, 4);
+  assert.equal((html.match(/class="jr-box jr-box-bad"/g) ?? []).length, 4);
+  assert.equal((html.match(/<b>이렇게 하세요<\/b>/g) ?? []).length, 4);
+  for (const p of html.match(/<div class="jr-box[^"]*">[\s\S]*?<\/div>/g)) {
+    for (const s of p.match(/<p>[\s\S]*?<\/p>/g) ?? []) if (!/두드러진 신호가 없어요/.test(s)) assert.match(s, /class="jr-t jr-t-(k|m|s)"/, s);
+  }
+});
+
+test('본문에는 한자·계산 용어가 없고, 계산 용어는 근거 부록에만', () => {
+  const html = renderJichimReading(rA, '가나다');
+  const body = text(html);
+  assert.doesNotMatch(body, /[一-鿿]/);
+  assert.doesNotMatch(body, /세운 |월운|십신|트랜짓|다샤|하우스|사화|유년|정관|편관|천간|지지|식신|상관/);
+  assert.match(html, /<details class="jr-basis"><summary>판정 근거 보기/);
+  assert.match(html, /월운 庚子\(정관\)/);
 });
 
 test('라그나 경계(저신뢰)면 하우스에 기댄 다샤 풀이는 [상징]', () => {
@@ -59,24 +70,34 @@ test('라그나 경계(저신뢰)면 하우스에 기댄 다샤 풀이는 [상�
   assert.equal(collectSignals(rB).low, false);
 });
 
+test('일식은 실제 날짜가 든 절기월 칸에 붙는다', () => {
+  const S = collectSignals(rA);
+  const jul = S.months.find((m) => m.from.startsWith('2027-07'));
+  assert.ok(jul.signals.some((s) => /2027-08-02 개기일식/.test(s.basis)), '8월 2일 일식은 7월 절기(7.7~8.7)');
+});
+
 test('출생 정보가 바뀌면 풀이도 달라진다', () => {
-  assert.notEqual(jichimReadingText(rA), jichimReadingText(rB));
+  assert.notEqual(renderJichimReading(rA), renderJichimReading(rB));
 });
 
-test('궁합 — 궁합 총론·함께 움직일 달·근거, 그리고 두 사람 연간 리딩을 펼쳐 보기로', () => {
-  const t = jichimPairText(rA, rB, ['가나다', '라마바']);
-  assert.deepEqual(sections(t), ['궁합 총론', '함께 움직일 달', '근거 — 궁합']);
-  assert.match(t, /일간 乙庚 천간합/);
-  assert.doesNotMatch(body(t), /[一-鿿]/);
+test('궁합 — 표지·관계 온도·궁합 카드 셋·월별 궁합·근거, 두 사람 연간 리포트는 펼쳐 보기', () => {
+  const P = buildPairReport(rA, rB, ['가나다', '라마바']);
+  assert.deepEqual(P.cards.map((x) => x.name), ['끌림과 인연', '돈과 생활', '올해 두 사람']);
+  assert.ok(P.months.length >= 12);
+  assert.match(P.months[0].lines.map((x) => x.text).join(' '), /가나다 님은 .+/);
   const html = renderJichimPairReading(rA, rB, ['가나다', '라마바'], compareFortune(A, B, { now: NOW }));
-  assert.match(html, /<summary>가나다님 연간 리딩<\/summary>/);
-  assert.match(html, /<summary>라마바님 연간 리딩<\/summary>/);
+  assert.match(html, /종합 궁합 점수/);
+  assert.match(html, /<summary>가나다 님 2027년 운세 펼쳐 보기<\/summary>/);
+  assert.match(html, /<summary>라마바 님 2027년 운세 펼쳐 보기<\/summary>/);
+  assert.match(html, /일간 乙庚 천간합/);
   assert.match(html, /아쉬타쿠타/);
+  assert.doesNotMatch(text(html.replace(/<details class="jr-person">[\s\S]*?<\/details>/g, '')), /[一-鿿]/);
 });
 
-test('화면 HTML — 근거 칸은 접히고 안내 문구가 붙는다', () => {
-  const html = renderJichimReading(rA);
+test('화면 HTML — 명반 풀이 이름표와 안내 문구', () => {
+  const html = renderJichimReading(rA, '가나다');
   assert.match(html, /aria-label="명반 풀이"/);
-  assert.match(html, /<details class="ai-more"><summary>근거<\/summary>/);
+  assert.match(html, /가나다 님 · 2027년 운세/);
+  assert.match(html, /<svg class="jr-wave"/);
   assert.match(html, /과학적으로 검증된 예측이 아니에요/);
 });

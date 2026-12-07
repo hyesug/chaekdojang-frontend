@@ -80,15 +80,15 @@ test('출생 정보가 바뀌면 풀이도 달라진다', () => {
   assert.notEqual(renderJichimReading(rA), renderJichimReading(rB));
 });
 
-test('궁합 — 표지·관계 온도·궁합 카드 셋·월별 궁합·근거, 두 사람 연간 리포트는 펼쳐 보기', () => {
+test('궁합 — 표지·관계 온도·궁합 카드 셋·월별 궁합·근거, 각자의 올해 운세는 없다', () => {
   const P = buildPairReport(rA, rB, ['가나다', '라마바']);
   assert.deepEqual(P.cards.map((x) => x.name), ['끌림과 인연', '돈과 생활', '올해 두 사람']);
   assert.ok(P.months.length >= 12);
   assert.match(P.months[0].lines.map((x) => x.text).join(' '), /가나다 님은 .+/);
   const html = renderJichimPairReading(rA, rB, ['가나다', '라마바'], compareFortune(A, B, { now: NOW }));
   assert.match(html, /종합 궁합 점수/);
-  assert.match(html, /<summary>가나다 님 2027년 운세 펼쳐 보기<\/summary>/);
-  assert.match(html, /<summary>라마바 님 2027년 운세 펼쳐 보기<\/summary>/);
+  // 각자의 올해 운세는 싣지 않는다(사용자 요청 2026-12-07)
+  assert.doesNotMatch(html, /jr-person|운세 펼쳐 보기/);
   assert.match(html, /일간 乙庚 천간합/);
   assert.match(html, /아쉬타쿠타/);
   assert.doesNotMatch(text(html.replace(/<details class="jr-person">[\s\S]*?<\/details>/g, '')), /[一-鿿]/);
@@ -100,4 +100,14 @@ test('화면 HTML — 명반 풀이 이름표와 안내 문구', () => {
   assert.match(html, /가나다 님 · 2027년 운세/);
   assert.match(html, /<svg class="jr-wave"/);
   assert.match(html, /과학적으로 검증된 예측이 아니에요/);
+});
+
+test('사람마다 문장이 덜 겹친다 — 지지 십신 앞말·다툼 주제·타고난 바탕(자미 원국) 줄', () => {
+  const sent = (R) => new Set([...R.domains.flatMap((d) => [...d.good, ...d.bad].map((x) => x.text.replace(/^(\d+년|\d+월 무렵) /, ''))),
+    ...R.months.flatMap((m) => m.lines.map((x) => x.text))]);
+  const a = sent(buildReport(rA)), b = sent(buildReport(rB));
+  const inter = [...a].filter((x) => b.has(x)).length;
+  assert.ok(inter / Math.min(a.size, b.size) < 0.4, `겹침 ${inter}/${Math.min(a.size, b.size)}`);
+  const R = buildReport(rA);
+  assert.match(R.domains.find((x) => x.d === '재물').good[0].text, /^타고나기를 돈은 /);
 });

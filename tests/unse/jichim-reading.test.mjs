@@ -102,14 +102,16 @@ test('화면 HTML — 명반 풀이 이름표와 안내 문구', () => {
   assert.match(html, /과학적으로 검증된 예측이 아니에요/);
 });
 
-test('사람마다 문장이 덜 겹친다 — 지지 십신 앞말·다툼 주제·타고난 바탕(자미 원국) 줄', () => {
+test('사람마다 문장이 덜 겹친다 — 지지 십신 앞말·다툼 주제·올해 분야를 다루는 방식(자미 유년 궁) 줄', () => {
   const sent = (R) => new Set([...R.domains.flatMap((d) => [...d.good, ...d.bad].map((x) => x.text.replace(/^(\d+년|\d+월 무렵) /, ''))),
     ...R.months.flatMap((m) => m.lines.map((x) => x.text))]);
   const a = sent(buildReport(rA)), b = sent(buildReport(rB));
   const inter = [...a].filter((x) => b.has(x)).length;
   assert.ok(inter / Math.min(a.size, b.size) < 0.4, `겹침 ${inter}/${Math.min(a.size, b.size)}`);
   const R = buildReport(rA);
-  assert.match(R.domains.find((x) => x.d === '재물').good[0].text, /^타고나기를 돈은 /);
+  assert.match(R.domains.find((x) => x.d === '재물').good[0].text, /^올해 돈은 /);
+  // 지침 6 — 원국 성격 설명은 싣지 않는다
+  assert.doesNotMatch(renderJichimReading(rA), /타고나기를/);
 });
 
 test('주변 사람(비슷한 나이) 열 명 — 종합 점수가 한 구간에 몰리지 않는다', () => {
@@ -150,4 +152,16 @@ test('도와주는 사람 — 천을귀인 띠 두 개와 용신 성씨(2026-12-
   const v = buildReport(rA).lucky.find(([k]) => k === '도와주는 사람')[1];
   assert.match(v, /^(쥐|소|범|토끼|용|뱀|말|양|원숭이|닭|개|돼지)·(쥐|소|범|토끼|용|뱀|말|양|원숭이|닭|개|돼지)띠 · .+ 성씨$/, v);
   assert.match(renderJichimReading(rA), /천을귀인 일간 乙 → 子·申/);
+});
+
+test('지침 맞춤(2026-12-08) — 단정형, 분야 길흉 같은 비중, 피할 행동에 시기, 제목 연도는 기간에 많이 걸친 해', () => {
+  const R = buildReport(rA);
+  const all = [...R.domains.flatMap((d) => [...d.good, ...d.bad]), ...R.months.flatMap((m) => m.lines)].map((x) => x.text);
+  assert.ok(all.every((t) => !/쉽습니다/.test(t)), all.find((t) => /쉽습니다/.test(t)));
+  assert.ok(all.every((t) => !/^\d{4}년 (올해|지금)/.test(t)));
+  for (const d of R.domains) { assert.ok(d.good.length <= 3 && d.bad.length <= 3); }
+  assert.ok(R.domains.some((d) => /^\d+월 무렵에/.test(d.tip)));
+  const June = buildReport(readFortune(A, { now: new Date('2027-06-10T03:00:00Z') }));
+  assert.match(June.title, /^2027년, /);
+  assert.match(buildReport(readFortune(A, { now: new Date('2027-10-10T03:00:00Z') })).title, /^2028년, /);
 });

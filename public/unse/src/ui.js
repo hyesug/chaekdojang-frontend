@@ -393,12 +393,7 @@ function render(form, r, f) {
     return [fl?.theme, fl?.seat].filter(Boolean).map((t) => `<p class="rp-t">${esc(t)}</p>`).join('');
   };
   const todayInfo = v.month.days.find((x) => x.d === f.today.d);
-  // 올해 운세 — 분야별 한 줄(periodFlow 는 오늘·이달 전용이라 점수 구간 문장을 쓴다)
-  const yearLabel = `${f.year?.period?.sajuYear ?? f.today.y}년`;
-  const yearItems = ['총운', '애정운', '금전운', '직장운', '건강운']
-    .filter((a) => f.year?.areas?.[a]?.score != null)
-    .map((a) => item(AREA_ICON[a], a === '총운' ? '전체 흐름' : a.replace('운', ''), areaText(a, f.year.areas[a].score, 'year')))
-    .join('');
+  // 올해 운세 탭은 뺐다(사용자 요청 2026-12-07) — 한 해 흐름은 아래 명반 풀이 리포트가 맡는다
 
   const pane = (id, on, html) =>
     `<div class="tab-pane" data-tab="${id}" ${on ? '' : 'hidden'}>${html}</div>`;
@@ -423,7 +418,6 @@ function render(form, r, f) {
     <div class="tabs">
       <button type="button" class="on" data-tab="today">오늘의 운세</button>
       <button type="button" data-tab="month">이달의 운세</button>
-      <button type="button" data-tab="year">${esc(yearLabel)} 운세</button>
     </div>
 
     ${pane('today', true, `
@@ -441,12 +435,6 @@ function render(form, r, f) {
         <h3 class="rp-card-h"><span aria-hidden="true">🗓️</span> ${esc(v.month.label)}의 운세</h3>
         ${flowHead(f.month, 'month')}
         <ul class="rp-bul">${areaItems(f.month, 'month')}</ul>
-      </section>`)}
-
-    ${pane('year', false, `
-      <section class="rp-card rp-card-solo">
-        <h3 class="rp-card-h"><span aria-hidden="true">🎯</span> ${esc(yearLabel)}의 운세</h3>
-        <ul class="rp-bul">${yearItems}</ul>
       </section>`)}
 
     ${renderBookCard(r, f)}

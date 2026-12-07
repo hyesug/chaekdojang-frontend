@@ -89,7 +89,7 @@ test('개인 화면은 명반 · 오늘/이달 · AI 질문 · 프로필 저장 
 
   assert.match(ui, /\$\{chartPanel\(r\)\}/);
   const tabs = [...ui.matchAll(/<button type="button"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ['today', 'month', 'year']);
+  assert.deepEqual(tabs, ['today', 'month']);
   assert.match(ui, /오늘의 운세/);
   assert.match(ui, /이달의 운세/);
   assert.match(ui, /id="profileCard"/);
@@ -111,9 +111,9 @@ test('두 패널은 화면에서 내렸고, 붙이더라도 첫 화면을 무겁
   const ui = await readFile(
     new URL('../../public/unse/src/ui.js', import.meta.url), 'utf8');
 
-  // 탭은 오늘·이달·올해(올해는 사용자 요청으로 더했다)
+  // 탭은 오늘·이달(올해 탭은 2026-12-07 사용자 요청으로 뺐다 — 한 해 흐름은 명반 풀이 리포트)
   const tabs = [...ui.matchAll(/<button type="button"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ['today', 'month', 'year']);
+  assert.deepEqual(tabs, ['today', 'month']);
 
   // '칸으로 펼쳐 보기'와 '앞일 묻기'는 화면에서 내렸다.
   // 모듈은 남아 있으므로 여기서 고정하는 것은 **화면에 없다**는 사실이다.

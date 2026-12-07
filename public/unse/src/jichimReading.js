@@ -453,11 +453,14 @@ export function collectSignals(r) {
   const el = fact(sys(r, 'saju'), '오행')?.value ?? '';
   const counts = [...el.matchAll(/(목|화|토|금|수)\s*([\d.]+)/g)].map((m) => [m[1], Number(m[2])]).sort((a, b) => a[1] - b[1]);
   const weak = counts[0]?.[0];
+  // 도와주는 사람의 성씨는 용신 오행(없으면 가장 약한 오행) — 가장 약한 오행만 쓰니 목·화에 몰렸다(2026-12-08)
+  const helpEl = u?.yong != null ? '목화토금수'[u.yong] : weak;
   if (weak && ELEM[weak]) {
     const E = ELEM[weak];
     period.push({ d: '직장', good: true, sys: '상징', symbol: true, text: `${E.job} 쪽 일이 부족한 기운을 채워 줍니다`, basis: `사주 오행 ${weak} 가장 적음(${counts[0][1]}) → 업종 대응` });
     period.push({ d: '가정', good: false, sys: '상징', symbol: true, text: `${E.body} 쪽을 먼저 챙기는 편이 좋습니다`, avoid: '피곤하다 싶으면 미루지 말고 검진을 받으세요', basis: `사주 오행 ${weak} 가장 적음 → 장부 대응` });
-    period.push({ d: '이성', good: true, sys: '상징', symbol: true, text: `성씨 첫소리가 ${E.init}인 사람과 말이 잘 통하기 쉽습니다`, basis: `발음오행 ${weak} → ${E.init}` });
+    const H = ELEM[helpEl] ?? E;
+    period.push({ d: '이성', good: true, sys: '상징', symbol: true, text: `성씨 첫소리가 ${H.init}인 사람과 말이 잘 통하기 쉽습니다`, basis: `발음오행 ${helpEl}${u?.yong != null ? '(용신)' : '(가장 약한 오행)'} → ${H.init}` });
   }
 
   period.push(...safe(() => natalLeads(r), []));
@@ -472,7 +475,7 @@ export function collectSignals(r) {
     const m = [...months].reverse().find((x) => x.from <= s.date);
     if (m) m.signals.push({ ...s, when: m.when, event: true });
   }
-  return { window: W, low, pyear, pYear: pY, yearGod, daeun, yearPalace, yong: u?.yong ?? null, period, months, dirsByYear, weak };
+  return { window: W, low, pyear, pYear: pY, yearGod, daeun, yearPalace, helpEl, yong: u?.yong ?? null, period, months, dirsByYear, weak };
 }
 
 // ─── 강도 ─────────────────────────────────────────────────
@@ -583,6 +586,15 @@ function yearTitle(god, ranked, yp) {
   return GOD_HOW[god] ? `${GOD_HOW[god]} ${end}` : end;
 }
 
+/** 천을귀인 — 일간으로 정해지는 '도와주는 사람' 띠 두 개(甲戊庚 丑未 · 乙己 子申 · 丙丁 亥酉 · 辛 寅午 · 壬癸 巳卯) */
+const GWIIN = [[1, 7], [0, 8], [11, 9], [11, 9], [1, 7], [0, 8], [1, 7], [2, 6], [5, 3], [5, 3]];
+const ANIMAL = ['쥐', '소', '범', '토끼', '용', '뱀', '말', '양', '원숭이', '닭', '개', '돼지'];
+function helperText(r, el) {
+  const g = GWIIN[r.chart?.dayStem];
+  const parts = [g ? `${g.map((b) => ANIMAL[b]).join('·')}띠` : null, ELEM[el] ? `${ELEM[el].init} 성씨` : null].filter(Boolean);
+  return parts.join(' · ') || '—';
+}
+
 /** 한 사람의 리포트 재료 */
 export function buildReport(r) {
   const S = collectSignals(r);
@@ -631,12 +643,12 @@ export function buildReport(r) {
     keys: { best: best.map((m) => m.label), worst: worst.map((m) => m.label), keyword: ranked.slice(0, 2).map((x) => KEYWORD[x.d]) },
     lucky: [
       ['행운의 방향', dirs?.good?.slice(0, 2).map((x) => x.dir).join('·') || '—'],
-      ['도와주는 사람', E ? `${E.init} 소리 성씨` : '—'],
+      ['도와주는 사람', helperText(r, S.helpEl)],
       ['돈이 크게 도는 달', money.map((m) => m.label).join(' · ')],
       ['몸 관리 포인트', E?.body ?? '—'],
     ],
     domains, months, peak: peak?.from, lowest: low?.from,
-    pyear: S.pyear, totalBasis: [S.pyear?.basis, ...(dirs ? [`구성 ${mainYear} 길방 ${dirs.good.map((x) => x.dir).join('·')} / 흉방 ${(dirs.bad ?? []).map((x) => x.dir).join('·')}`] : [])].filter(Boolean),
+    pyear: S.pyear, totalBasis: [S.pyear?.basis, GWIIN[r.chart?.dayStem] ? `사주 천을귀인 일간 ${STEMS[r.chart.dayStem]} → ${GWIIN[r.chart.dayStem].map((x) => BRANCHES[x]).join('·')} · 성씨 발음오행 ${S.helpEl ?? '—'}` : null, ...(dirs ? [`구성 ${mainYear} 길방 ${dirs.good.map((x) => x.dir).join('·')} / 흉방 ${(dirs.bad ?? []).map((x) => x.dir).join('·')}`] : [])].filter(Boolean),
   };
 }
 

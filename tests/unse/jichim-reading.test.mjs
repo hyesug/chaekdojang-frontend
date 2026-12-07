@@ -145,3 +145,9 @@ test('그 사람에게만 해당하는 신호 — 대운 10년 바탕과 자미 
   const noTime = readFortune({ ...A, hour: undefined, minute: undefined, timeKnown: false }, { now: NOW });
   if (noTime.input.timeKnown === false) assert.equal(collectSignals(noTime).yearPalace, null);
 });
+
+test('도와주는 사람 — 천을귀인 띠 두 개와 용신 성씨(2026-12-08)', () => {
+  const v = buildReport(rA).lucky.find(([k]) => k === '도와주는 사람')[1];
+  assert.match(v, /^(쥐|소|범|토끼|용|뱀|말|양|원숭이|닭|개|돼지)·(쥐|소|범|토끼|용|뱀|말|양|원숭이|닭|개|돼지)띠 · .+ 성씨$/, v);
+  assert.match(renderJichimReading(rA), /천을귀인 일간 乙 → 子·申/);
+});

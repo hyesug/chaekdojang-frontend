@@ -367,7 +367,9 @@ const W8 = { 강: 1.5, 중: 1, 상징: 0.4 };
 const byRank = (all) => (a, b) => RANK[strengthOf(all, a)] - RANK[strengthOf(all, b)];
 /** 같은 문장은 한 번만 — 해가 바뀌어 되풀이된 것은 첫 줄만 */
 const uniq = (xs) => xs.filter((x, i) => xs.findIndex((y) => y.text === x.text && y.good === x.good) === i);
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+/** 점수 곡선 — 끝에서 뭉치지 않게(예전 50+k·v 를 잘라 쓰니 22점·88점이 흔했다) */
+const TOTAL_MID = 55, TOTAL_SHIFT = 2.7, TOTAL_SCALE = 10; // 무작위 150명 원점수 평균 2.7·표준편차 4.2 → 종합 점수 표준편차 약 13
+const curve = (v, scale) => Math.round(50 + 40 * Math.tanh(v / scale));
 const whenText = (w) => (!w ? '' : w.length === 4 ? `${Number(w)}년` : `${Number(w.slice(5, 7))}월 무렵`);
 const net = (all, xs) => xs.reduce((n, s) => n + (s.noScore ? 0 : (s.good ? 1 : -1) * W8[strengthOf(all, s)]), 0);
 
@@ -393,7 +395,7 @@ function monthRows(S) {
   return S.months.map((m, i) => {
     const sig = uniq(m.signals);
     const all = m.signals;
-    const score = clamp(50 + 7 * net(all, sig), 22, 90);
+    const score = curve(net(all, sig), 4);
     const godGood = GOD[m.god]?.[1];
     let title = GOD_TITLE[m.god] ?? '';
     if (sig.some((s) => s.strong)) title = '전환점의 달';
@@ -436,7 +438,7 @@ export function buildReport(r) {
     const good = [...ps.filter((s) => s.natal), ...ps.filter((s) => s.good && !s.natal).sort(byRank(all))].slice(0, 4);
     const bad = ps.filter((s) => !s.good).sort(byRank(all)).slice(0, 3);
     return {
-      d, name: DOMAIN_NAME[d], score: clamp(50 + 5 * v, 25, 88),
+      d, name: DOMAIN_NAME[d], score: curve(v, 7), raw: v,
       good: good.map((s) => tagged(all, s)), bad: bad.map((s) => tagged(all, s)),
       tip: bad.find((s) => s.avoid)?.avoid ?? '지금 흐름을 그대로 이어 가면 됩니다',
       basis: [...new Set(ps.map((s) => s.basis))],
@@ -452,7 +454,9 @@ export function buildReport(r) {
   const byScore = [...months].sort((a, b) => b.score - a.score);
   const best = byScore.slice(0, 3), worst = [...byScore].reverse().slice(0, 3);
   const peak = best[0], low = worst[0];
-  const total = clamp(months.reduce((n, m) => n + m.score, 0) / (months.length || 1) * 0.6 + ranked.reduce((n, x) => n + x.score, 0) / 4 * 0.4, 20, 92);
+  // 종합 — 달 평균·분야 평균은 50 근처로 모여 사람마다 점수가 비슷했다(2026-12-07 피드백). 평균에서 벗어난 만큼을 늘려 쓴다
+  const rawTotal = 0.6 * (months.reduce((n, m) => n + m.score, 0) / (months.length || 1) - 50) + 0.4 * (ranked.reduce((n, x) => n + x.score, 0) / 4 - 50);
+  const total = Math.round(TOTAL_MID + 38 * Math.tanh((rawTotal - TOTAL_SHIFT) / TOTAL_SCALE));
   const one = low && peak && low.from < peak.from
     ? `${low.label}만 잘 넘기면 <b>${peak.label}에 한 해의 정점</b>을 맞습니다.`
     : `<b>${peak?.label}에 한 해의 정점</b>을 맞고, ${low?.label}에는 속도를 늦추는 편이 좋습니다.`;
@@ -460,7 +464,7 @@ export function buildReport(r) {
   const dirs = S.dirsByYear[mainYear] ?? Object.values(S.dirsByYear)[0];
   const E = ELEM[S.weak];
   return {
-    window: W, year: mainYear, low: S.low, total,
+    window: W, year: mainYear, low: S.low, total, rawTotal,
     title: `${mainYear}년, ${PTITLE[S.pYear] ?? '흐름을 읽는 해'}`,
     one: `${one} 가장 힘이 실리는 쪽은 <b>${ranked[0].name}</b>입니다.`,
     keys: { best: best.map((m) => m.label), worst: worst.map((m) => m.label), keyword: ranked.slice(0, 2).map((x) => KEYWORD[x.d]) },
@@ -652,7 +656,7 @@ export function buildPairReport(rA, rB, names = ['첫 번째 사람', '두 번�
     const g = [...xs.filter((s) => s.good).map((s) => tagged(sig, s, false)), ...extraGood];
     const b = [...xs.filter((s) => !s.good).map((s) => tagged(sig, s, false)), ...extraBad];
     const v = g.reduce((n, x) => n + W8[x.tag], 0) - b.reduce((n, x) => n + W8[x.tag], 0);
-    const score = clamp(50 + 9 * v, 25, 90);
+    const score = curve(v, 3);
     return { name, score, good: g, bad: b, tip: xs.find((s) => !s.good && s.avoid)?.avoid ?? '지금처럼 서로의 속도를 존중하면 됩니다',
       basis: xs.map((s) => fix(s.basis)), headline: score >= 60 ? '서로 끌어 주는 힘이 큽니다.' : score >= 45 ? '끌림과 부딪힘이 비슷한 무게입니다.' : '부딪히는 자리가 더 많습니다.' };
   };
@@ -680,7 +684,8 @@ export function buildPairReport(rA, rB, names = ['첫 번째 사람', '두 번�
   }).filter(Boolean);
   const byScore = [...months].sort((a, b) => b.score - a.score);
   const best = byScore.slice(0, 3), worst = [...byScore].reverse().slice(0, 3);
-  const total = clamp(cards.reduce((n, x) => n + x.score, 0) / cards.length * 0.6 + months.reduce((n, m) => n + m.score, 0) / (months.length || 1) * 0.4, 20, 92);
+  const rawTotal = 0.6 * (cards.reduce((n, x) => n + x.score, 0) / cards.length - 50) + 0.4 * (months.reduce((n, m) => n + m.score, 0) / (months.length || 1) - 50);
+  const total = Math.round(TOTAL_MID + 38 * Math.tanh(rawTotal / TOTAL_SCALE));
   const g = sig.filter((s) => s.good).length, b = sig.filter((s) => !s.good).length;
   const title = g > b + 1 ? '서로 끌어 주며 함께 가는 인연' : b > g + 1 ? '부딪히며 단단해지는 인연' : '끌림과 다툼이 함께 있는 인연';
   const lead = sig.filter((s) => s.good).sort(byRank(sig))[0];

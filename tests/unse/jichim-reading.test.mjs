@@ -29,13 +29,13 @@ test('월별 칸은 기준일이 든 절기월부터 — 기준일 전에 끝난
 test('리포트 재료 — 제목·종합 점수·좋은 달·조심할 달·키워드·행운 포인트·네 분야', () => {
   const R = buildReport(rA);
   assert.match(R.title, /^2027년, /);
-  assert.ok(R.total >= 20 && R.total <= 92);
+  assert.ok(R.total >= 17 && R.total <= 93);
   assert.equal(R.keys.best.length, 3);
   assert.equal(R.keys.worst.length, 3);
   assert.deepEqual(R.lucky.map(([k]) => k), ['행운의 방향', '도와주는 사람', '돈이 크게 도는 달', '몸 관리 포인트']);
   assert.deepEqual(R.domains.map((x) => x.name), ['재물', '직장·사업', '가정·건강', '이성·대인관계']);
   for (const m of R.months) {
-    assert.ok(m.score >= 20 && m.score <= 92, `${m.label} ${m.score}`);
+    assert.ok(m.score >= 10 && m.score <= 90, `${m.label} ${m.score}`);
     assert.ok(m.title, m.label);
   }
   // 좋은 달과 조심할 달은 겹치지 않는다
@@ -110,4 +110,12 @@ test('사람마다 문장이 덜 겹친다 — 지지 십신 앞말·다툼 주�
   assert.ok(inter / Math.min(a.size, b.size) < 0.4, `겹침 ${inter}/${Math.min(a.size, b.size)}`);
   const R = buildReport(rA);
   assert.match(R.domains.find((x) => x.d === '재물').good[0].text, /^타고나기를 돈은 /);
+});
+
+test('주변 사람(비슷한 나이) 열 명 — 종합 점수가 한 구간에 몰리지 않는다', () => {
+  const totals = [[1988, 6, 9, 1], [1997, 5, 15, 11], [1993, 4, 7, 17], [1989, 5, 17, 19], [1992, 2, 7, 17],
+    [1994, 7, 14, 5], [1991, 10, 1, 4], [1994, 9, 1, 9], [1997, 7, 3, 14], [1998, 4, 26, 0]]
+    .map(([year, month, day, hour], i) => buildReport(readFortune({ name: 'x', gender: i % 2 ? 'male' : 'female', year, month, day, hour, minute: 0, birthPlace: '대전', homePlace: '대전' }, { now: NOW })).total);
+  assert.ok(Math.max(...totals) - Math.min(...totals) >= 25, totals.join(','));
+  assert.ok(new Set(totals).size >= 8, totals.join(','));
 });

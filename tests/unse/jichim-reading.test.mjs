@@ -119,3 +119,18 @@ test('주변 사람(비슷한 나이) 열 명 — 종합 점수가 한 구간에
   assert.ok(Math.max(...totals) - Math.min(...totals) >= 25, totals.join(','));
   assert.ok(new Set(totals).size >= 8, totals.join(','));
 });
+
+test('제목은 세운 십신 × 분야 조합 — 주변 사람 열 명이 같은 제목을 셋 이상 받지 않는다', () => {
+  const titles = [[1988, 6, 9, 1], [1997, 5, 15, 11], [1993, 4, 7, 17], [1989, 5, 17, 19], [1992, 2, 7, 17],
+    [1994, 7, 14, 5], [1991, 10, 1, 4], [1994, 9, 1, 9], [1997, 7, 3, 14], [1998, 4, 26, 0]]
+    .map(([year, month, day, hour], i) => buildReport(readFortune({ name: 'x', gender: i % 2 ? 'male' : 'female', year, month, day, hour, minute: 0, birthPlace: '대전', homePlace: '대전' }, { now: NOW })).title);
+  const count = new Map(); for (const t of titles) count.set(t, (count.get(t) ?? 0) + 1);
+  assert.ok(Math.max(...count.values()) <= 2, titles.join(' / '));
+  assert.ok(count.size >= 7, titles.join(' / '));
+});
+
+test('용신 — 필요한 기운이 든 달과 넘치는 기운이 든 달이 문장으로 갈린다', () => {
+  const S = collectSignals(rB);
+  const texts = S.months.flatMap((m) => m.signals.map((s) => s.text));
+  assert.ok(texts.some((t) => /^필요한 (나무|불|흙|쇠|물) 기운이 들어와 /.test(t)) || texts.some((t) => /^넘치는 /.test(t)), '용신 문장 없음');
+});

@@ -15,6 +15,7 @@
 import { yearlyTiming } from './hires/yearly.js';
 import { stemPair, branchPair, STEMS, BRANCHES } from './hires/relations.js';
 import { buildBoard } from './hires/ziwei.js';
+import { usefulGod } from './semantic/structure/yongsin.js';
 import { natalPack } from './hires/western.js';
 import { yearDirections } from './systems/gujeong.js';
 import { baseDateOf } from './jichim.js';
@@ -214,6 +215,38 @@ function natalLeads(r) {
   return out;
 }
 
+/** 용신·기신 — 들어온 글자의 오행이 그 사람에게 필요한 기운인가(같은 십신 달도 사람마다 길흉이 갈린다) */
+const EL_NAME = ['나무', '불', '흙', '쇠', '물'];
+const BRANCH_EL = [4, 2, 0, 0, 2, 1, 1, 2, 3, 3, 2, 4];
+const YONG_GOOD = [
+  ['직장', '새 일을 시작하고 뻗어 나갈 힘이 붙습니다'], ['이성', '표정과 말에 생기가 돌고 사람이 모입니다'],
+  ['가정', '마음이 안정되고 생활의 기반이 다져집니다'], ['직장', '판단이 또렷해지고 일 정리가 잘 됩니다'],
+  ['가정', '머리가 맑아지고 쉬는 만큼 회복됩니다'],
+];
+const GI_BAD = [
+  ['직장', '일을 벌이기만 하고 마무리가 약해지기 쉽습니다', '새로 시작하기보다 하던 일을 끝내세요'],
+  ['이성', '마음이 급해지고 말이 앞서기 쉽습니다', '중요한 말은 한 번 더 생각하고 하세요'],
+  ['가정', '몸이 무겁고 고집이 세지기 쉽습니다', '가볍게 걷는 시간을 일정에 넣으세요'],
+  ['이성', '말이 날카로워져 사람과 부딪히기 쉽습니다', '지적은 하루 한 가지만 하세요'],
+  ['가정', '걱정이 많아지고 잠이 얕아지기 쉽습니다', '밤늦은 고민은 다음 날로 미루세요'],
+];
+function yongSignals(u, pillar, when, head) {
+  if (u?.yong == null || !pillar) return [];
+  const st = STEMS.indexOf(pillar[0]), br = BRANCHES.indexOf(pillar[1]);
+  if (st < 0 || br < 0) return [];
+  const els = [Math.floor(st / 2), BRANCH_EL[br]];
+  const basis = `${head} 오행 ${els.map((e) => EL_NAME[e]).join('·')} × 용신 ${EL_NAME[u.yong]}${u.gi != null ? `·기신 ${EL_NAME[u.gi]}` : ''}`;
+  if (els.includes(u.yong) || (u.hee != null && els.includes(u.hee))) {
+    const e = els.includes(u.yong) ? u.yong : u.hee;
+    return [{ d: YONG_GOOD[e][0], good: true, sys: '사주', when, text: `필요한 ${EL_NAME[e]} 기운이 들어와 ${YONG_GOOD[e][1]}`, basis }];
+  }
+  if (u.gi != null && els.includes(u.gi)) {
+    const g = GI_BAD[u.gi];
+    return [{ d: g[0], good: false, sys: '사주', when, text: `넘치는 ${EL_NAME[u.gi]} 기운이 더해져 ${g[1]}`, avoid: g[2], basis }];
+  }
+  return [];
+}
+
 /**
  * 한 사람의 기간 신호 — { periodSignals, months[{key,label,from,signals}] }
  * 신호: { d 분야, good, sys 체계, text 본문, avoid?, basis 근거, when? 'YYYY-MM', symbol? }
@@ -226,6 +259,8 @@ export function collectSignals(r) {
   const Ys = W.years.map((y) => [y, safe(() => yearlyTiming(r, y))]).filter(([, Y]) => Y);
   const period = [];
   const months = [];
+  let yearGod = null;
+  const u = safe(() => usefulGod(r.chart));
   const dirsByYear = {};
 
   for (const [y, Y] of Ys) {
@@ -237,7 +272,9 @@ export function collectSignals(r) {
     const sy = Y.saju?.year;
     if (sy && longYear) {
       const head = `사주 ${y} 세운 ${sy.pillar}(${sy.god})`;
+      yearGod = sy.god;
       for (const s of sajuDomains(sy.god, gender, sy.branchGod)) period.push({ ...s, sys: '사주', when: `${y}`, basis: head });
+      period.push(...yongSignals(u, sy.pillar, `${y}`, `사주 ${y} 세운 ${sy.pillar}`));
       period.push(...relSignals(sy.rel, '사주', `${y}`, head, sy.branchGod));
     }
     // 사주 월운 — 월별 세운 칸
@@ -248,6 +285,7 @@ export function collectSignals(r) {
       const head = `사주 ${d0}~ ${m.term} 월운 ${m.pillar}(${m.god})`;
       const sig = sajuDomains(m.god, gender, m.branchGod).map((s) => ({ ...s, sys: '사주', basis: head, when: ym(d0) }));
       sig.push(...relSignals(m.rel, '사주', ym(d0), head, m.branchGod));
+      sig.push(...yongSignals(u, m.pillar, ym(d0), `사주 ${d0}~ 월운 ${m.pillar}`));
       months.push({ from: d0, term: m.term, god: m.god, signals: sig });
     }
     // 자미 유년 사화
@@ -341,7 +379,7 @@ export function collectSignals(r) {
     const m = [...months].reverse().find((x) => x.from <= s.date);
     if (m) m.signals.push({ ...s, when: m.when, event: true });
   }
-  return { window: W, low, pyear, pYear: pY, period, months, dirsByYear, weak };
+  return { window: W, low, pyear, pYear: pY, yearGod, yong: u?.yong ?? null, period, months, dirsByYear, weak };
 }
 
 // ─── 강도 ─────────────────────────────────────────────────
@@ -403,8 +441,11 @@ function monthRows(S) {
       const by = DOMAINS.map((d) => [d, net(all, sig.filter((s) => s.d === d))]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
       title = DOMAIN_MONTH[by[1] > 0][by[0]];
     }
-    const goods = sig.filter((s) => s.good).sort(byRank(all)).slice(0, 2);
-    const bads = sig.filter((s) => !s.good).sort(byRank(all)).slice(0, 2);
+    // 같은 강도면 그 사람에게만 해당하는 신호(사건·용신·십신 문장)를 먼저, 누구나 한 해에 한 번씩 받는 자리 관계 문장은 뒤로
+    const own = (x) => (x.event ? 0 : /^(필요한|넘치는)/.test(x.text) ? 1 : /×/.test(x.basis) ? 3 : 2);
+    const pick = (xs) => xs.sort((a, b) => byRank(all)(a, b) || own(a) - own(b)).slice(0, 2);
+    const goods = pick(sig.filter((s) => s.good));
+    const bads = pick(sig.filter((s) => !s.good));
     const next = S.months[i + 1]?.from;
     const [yy, mm, dd] = m.from.split('-').map(Number);
     const repeat = S.months.some((x, k) => k !== i && Number(x.from.slice(5, 7)) === mm);
@@ -420,6 +461,19 @@ function monthRows(S) {
       signals: sig,
     };
   });
+}
+
+/** 제목 — 세운 십신(어떻게) × 가장 강한 분야(무엇을), 모두 약하면 가장 약한 분야를 지키는 꼴. 10×8 가지 */
+const GOD_HOW = {
+  정재: '차곡차곡 쌓아', 편재: '크게 움직여', 정관: '자리를 굳혀', 편관: '버티며 단단해져', 식신: '재주를 펼쳐',
+  상관: '틀을 깨고', 정인: '배우고 채워', 편인: '홀로 깊어져', 비견: '내 힘으로 서서', 겁재: '경쟁을 뚫고',
+};
+const DOMAIN_WIN = { 재물: '재물을 키우는 해', 직장: '일에서 인정받는 해', 가정: '집과 몸을 다지는 해', 이성: '인연을 맺는 해' };
+const DOMAIN_KEEP = { 재물: '지출을 지키는 해', 직장: '일의 고비를 넘는 해', 가정: '몸과 집을 돌보는 해', 이성: '관계를 다듬는 해' };
+function yearTitle(god, ranked) {
+  const best = ranked[0], worst = ranked[ranked.length - 1];
+  const end = best.score >= 55 ? DOMAIN_WIN[best.d] : DOMAIN_KEEP[worst.d];
+  return GOD_HOW[god] ? `${GOD_HOW[god]} ${end}` : end;
 }
 
 /** 한 사람의 리포트 재료 */
@@ -465,8 +519,8 @@ export function buildReport(r) {
   const E = ELEM[S.weak];
   return {
     window: W, year: mainYear, low: S.low, total, rawTotal,
-    title: `${mainYear}년, ${PTITLE[S.pYear] ?? '흐름을 읽는 해'}`,
-    one: `${one} 가장 힘이 실리는 쪽은 <b>${ranked[0].name}</b>입니다.`,
+    title: `${mainYear}년, ${yearTitle(S.yearGod, ranked)}`,
+    one: `${one} 가장 힘이 실리는 쪽은 <b>${ranked[0].name}</b>입니다.${PTITLE[S.pYear] ? ` 큰 흐름으로는 ${PTITLE[S.pYear]}입니다.` : ''}`,
     keys: { best: best.map((m) => m.label), worst: worst.map((m) => m.label), keyword: ranked.slice(0, 2).map((x) => KEYWORD[x.d]) },
     lucky: [
       ['행운의 방향', dirs?.good?.slice(0, 2).map((x) => x.dir).join('·') || '—'],

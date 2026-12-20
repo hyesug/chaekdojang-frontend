@@ -4,28 +4,11 @@ import MobileMenu from "./MobileMenu";
 import AuthButtons from "./AuthButtons";
 import NotificationBell from "./NotificationBell";
 import AdminNavLink from "./AdminNavLink";
-import HeaderNav, { type NavItem } from "./HeaderNav";
+import MessageBell from "./MessageBell";
+import HeaderNav from "./HeaderNav";
+import { ACCOUNT_LINKS, MOBILE_LINKS, NAV_LINKS } from "../lib/siteNav";
 
-// external: Next 라우트가 아닌 정적 페이지(운세)는 일반 링크로 이동한다.
-// "독후감 쓰기"는 메뉴가 아니라 오른쪽 주요 버튼으로 둔다. "고객센터"는 메뉴 끝에 둔다.
-// **메뉴를 고칠 때는 public/unse/index.html 의 헤더도 함께** 고쳐야 한다.
-const navLinks: NavItem[] = [
-  { href: "/", label: "피드" },
-  { href: "/search?tab=books", label: "검색" },
-  { href: "/library", label: "서재" },
-  { href: "/assistant", label: "AI 도우미" },
-  { href: "/groups", label: "독서모임" },
-  { href: "/dojangdan", label: "도장단" },
-  { href: "/contests", label: "공모전" },
-  { href: "/stats", label: "독서 인생지도" },
-  { href: "/unse", label: "운세", external: true },
-  { href: "/cs", label: "고객센터" },
-];
-
-const mobileLinks: NavItem[] = [
-  ...navLinks,
-  { href: "/write", label: "독후감 쓰기" },
-];
+// 메뉴 목록은 public/shared/site-nav.js 한 곳에서 고친다 — 운세 정적 페이지 헤더도 같은 파일을 읽는다.
 
 export default function Header() {
   return (
@@ -40,13 +23,14 @@ export default function Header() {
           책도장
         </Link>
 
-        <HeaderNav links={navLinks} />
+        <HeaderNav links={NAV_LINKS} />
 
         <div className="ml-auto hidden flex-none items-center gap-1.5 xl:flex">
           <AdminNavLink />
           <NotificationBell />
+          <MessageBell />
           <AuthButtons />
-          <Link href="/write" className="cdj-button cdj-button--primary cdj-button--sm ml-1.5">
+          <Link href={ACCOUNT_LINKS.write} className="cdj-button cdj-button--primary cdj-button--sm ml-1.5">
             <PenLine size={15} strokeWidth={2} aria-hidden="true" />
             독후감 쓰기
           </Link>
@@ -54,7 +38,8 @@ export default function Header() {
 
         <div className="ml-auto flex flex-none items-center gap-1 xl:hidden">
           <NotificationBell />
-          <MobileMenu links={mobileLinks} />
+          <MessageBell />
+          <MobileMenu links={MOBILE_LINKS} />
         </div>
       </div>
     </header>

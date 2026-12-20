@@ -5,10 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronRight, Menu, X } from "lucide-react";
 import AdminNavLink from "./AdminNavLink";
-import { isActivePath, type NavItem } from "./HeaderNav";
+import { ACCOUNT_LINKS, isActivePath, type NavItem } from "../lib/siteNav";
 import { isAuthenticated, logout as logoutSession } from "../lib/auth";
 
-export default function MobileMenu({ links }: { links: NavItem[] }) {
+export default function MobileMenu({ links }: { links: readonly NavItem[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -88,10 +88,16 @@ export default function MobileMenu({ links }: { links: NavItem[] }) {
                   </Link>
                 );
               })}
-              <Link href="/install" onClick={() => setOpen(false)} className={itemCls(false)}>
-                앱처럼 사용하기
-                <ChevronRight size={16} className="text-sage-500" aria-hidden="true" />
-              </Link>
+              {loggedIn && (
+                <Link
+                  href={ACCOUNT_LINKS.messages}
+                  onClick={() => setOpen(false)}
+                  className={itemCls(isActivePath(pathname, ACCOUNT_LINKS.messages))}
+                >
+                  쪽지함
+                  <ChevronRight size={16} className="text-sage-500" aria-hidden="true" />
+                </Link>
+              )}
               <div className="px-3 py-2">
                 <AdminNavLink onClick={() => setOpen(false)} />
               </div>
@@ -99,7 +105,7 @@ export default function MobileMenu({ links }: { links: NavItem[] }) {
             <div className="mt-2 border-t border-cream-300 pt-4">
               {loggedIn ? (
                 <div className="grid grid-cols-2 gap-2">
-                  <Link href="/profile" onClick={() => setOpen(false)} className="cdj-button cdj-button--secondary">
+                  <Link href={ACCOUNT_LINKS.profile} onClick={() => setOpen(false)} className="cdj-button cdj-button--secondary">
                     내 프로필
                   </Link>
                   <button onClick={logout} className="cdj-button cdj-button--ghost">
@@ -108,10 +114,10 @@ export default function MobileMenu({ links }: { links: NavItem[] }) {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
-                  <Link href="/auth/login" onClick={() => setOpen(false)} className="cdj-button cdj-button--secondary">
+                  <Link href={ACCOUNT_LINKS.login} onClick={() => setOpen(false)} className="cdj-button cdj-button--secondary">
                     로그인
                   </Link>
-                  <Link href="/auth/register" onClick={() => setOpen(false)} className="cdj-button cdj-button--primary">
+                  <Link href={ACCOUNT_LINKS.register} onClick={() => setOpen(false)} className="cdj-button cdj-button--primary">
                     회원가입
                   </Link>
                 </div>

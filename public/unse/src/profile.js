@@ -25,12 +25,21 @@ async function call(method, path = '', body) {
     body: body ? JSON.stringify(body) : undefined,
   };
   let res = await fetch(BASE + path, init);
-  if (res.status === 401) {
-    const refreshed = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
-      .then((r) => r.ok).catch(() => false);
-    if (refreshed) res = await fetch(BASE + path, init);
-  }
+  if (res.status === 401 && (await refreshOnce())) res = await fetch(BASE + path, init);
   return res;
+}
+
+// 갱신 토큰은 한 번 쓰면 바뀐다(회전). 헤더(header.js)와 동시에 갱신하면 한쪽이 실패하므로
+// 페이지 전체에서 같은 키의 요청 하나를 함께 기다린다.
+const REFRESH_KEY = '__chaekdojangRefresh';
+function refreshOnce() {
+  if (!globalThis[REFRESH_KEY]) {
+    globalThis[REFRESH_KEY] = fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+      .then((r) => r.ok)
+      .catch(() => false)
+      .finally(() => setTimeout(() => { globalThis[REFRESH_KEY] = null; }, 0));
+  }
+  return globalThis[REFRESH_KEY];
 }
 
 async function fail(res, fallback) {

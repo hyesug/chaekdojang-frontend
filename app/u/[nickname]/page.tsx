@@ -11,6 +11,7 @@ import ReadingGoalProgress from "../../components/ReadingGoalProgress";
 import { DEFAULT_OG_IMAGE, fetchApiData, SITE_URL } from "../../lib/serverApi";
 import PublicProfileReviews from "./PublicProfileReviews";
 import PublicProfileFollowButton from "./PublicProfileFollowButton";
+import PublicProfileMessageButton from "./PublicProfileMessageButton";
 
 type UserProfile = {
   id: number;
@@ -102,6 +103,7 @@ export default async function NicknameProfilePage({ params }: Props) {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate font-serif text-xl font-bold text-brown-800 sm:text-2xl">{profile.nickname}</h1>
               <PublicProfileFollowButton userId={profile.id} />
+              <PublicProfileMessageButton userId={profile.id} />
             </div>
             {profile.bio && <ExpandableBio bio={profile.bio} className="mt-1" />}
           </div>

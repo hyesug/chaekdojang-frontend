@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ProfileAvatar from "./ProfileAvatar";
+import UserNameMenu from "./UserNameMenu";
 import ReviewViewTracker from "./ReviewViewTracker";
 import { API_BASE } from "../lib/api";
 import { authFetch, getValidToken } from "../lib/auth";
@@ -292,19 +293,12 @@ export default function ReviewDetailModal({ reviewId, onClose, onEngagementChang
                 )}
                 <div className="flex items-center gap-2 mt-2">
                   <ProfileAvatar src={review.author.profileImage} name={review.author.nickname} size="xs" />
-                  {review.author.id != null ? (
-                    <Link
-                      href={`/u/${encodeURIComponent(review.author.nickname)}`}
-                      onClick={onClose}
-                      className="text-xs font-semibold text-brown-600 hover:underline"
-                    >
-                      {review.author.nickname}
-                    </Link>
-                  ) : (
-                    <span className="text-xs font-semibold text-brown-600">
-                      {review.author.nickname}
-                    </span>
-                  )}
+                  <UserNameMenu
+                    userId={review.author.id}
+                    nickname={review.author.nickname}
+                    onNavigate={onClose}
+                    className="text-xs font-semibold text-brown-600"
+                  />
                   {isLoggedIn && review.author.id != null && myId !== review.author.id && (
                     <button
                       onClick={handleFollow}
@@ -383,7 +377,7 @@ export default function ReviewDetailModal({ reviewId, onClose, onEngagementChang
                   <div key={c.id} className="flex items-start gap-2">
                     <ProfileAvatar src={c.author.profileImage} name={c.author.nickname} size="xs" />
                     <div className="flex-1 min-w-0">
-                      <span className="text-xs font-semibold text-brown-600 mr-2">{c.author.nickname}</span>
+                      <UserNameMenu userId={c.author.id} nickname={c.author.nickname} onNavigate={onClose} className="text-xs font-semibold text-brown-600 mr-2" />
                       <span className="text-xs text-brown-300 mr-2">{c.createdAt.slice(0, 10)}</span>
                       <p className="text-sm text-brown-700 mt-0.5 leading-relaxed">{c.content}</p>
                     </div>

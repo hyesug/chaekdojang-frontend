@@ -3,15 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-export type NavItem = { href: string; label: string; external?: boolean };
+import { isActivePath, type NavItem } from "../lib/siteNav";
 
-// "/search?tab=books" 같은 링크도 경로 부분만 비교해 현재 메뉴를 표시한다.
-export function isActivePath(pathname: string, href: string) {
-  const path = href.split("?")[0];
-  return path === "/" ? pathname === "/" : pathname === path || pathname.startsWith(`${path}/`);
-}
-
-export default function HeaderNav({ links }: { links: NavItem[] }) {
+export default function HeaderNav({ links }: { links: readonly NavItem[] }) {
   const pathname = usePathname();
 
   return (

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import ProfileAvatar from "./ProfileAvatar";
+import UserNameMenu from "./UserNameMenu";
 import { Heart, MessageCircle } from "lucide-react";
 import { API_BASE } from "../lib/api";
 import { authFetch } from "../lib/auth";
@@ -175,7 +176,7 @@ export default function ReviewEngagement({
               <ProfileAvatar src={comment.author.profileImage} name={comment.author.nickname} size="xs" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-[13px] font-semibold text-brown-800">{comment.author.nickname}</span>
+                  <UserNameMenu userId={comment.author.id} nickname={comment.author.nickname} className="text-[13px] font-semibold text-brown-800" />
                   <span className="cdj-meta">{comment.createdAt.slice(0, 10).replaceAll("-", ".")}</span>
                 </div>
                 <p className="mt-0.5 whitespace-pre-line text-sm leading-relaxed text-brown-900">{comment.content}</p>

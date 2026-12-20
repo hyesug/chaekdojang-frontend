@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import ReviewDetailModal from "./ReviewDetailModal";
 import ProfileAvatar from "./ProfileAvatar";
+import UserNameMenu from "./UserNameMenu";
 import StarRating, { StarInput } from "./ui/StarRating";
 import { ModalHeader, ModalShell } from "./ui/ModalShell";
 import { LoadingState } from "./ui/LoadingState";
@@ -192,7 +193,7 @@ function CommentModal({
               <ProfileAvatar src={c.author.profileImage} name={c.author.nickname} size="xs" />
               <div className="min-w-0 flex-1">
                 <div className="mb-0.5 flex items-baseline gap-2">
-                  <span className="text-[13px] font-semibold text-brown-800">{c.author.nickname}</span>
+                  <UserNameMenu userId={c.author.id} nickname={c.author.nickname} className="text-[13px] font-semibold text-brown-800" />
                   <span className="cdj-meta">{c.createdAt.slice(0, 10).replaceAll("-", ".")}</span>
                 </div>
                 <p className="whitespace-pre-line text-sm leading-relaxed text-brown-900">{c.content}</p>
@@ -656,13 +657,11 @@ export default function ReviewCard({
             <Link href={profileHref} className="shrink-0">
               <ProfileAvatar src={post.author.profileImage} name={post.author.nickname} size="xs" />
             </Link>
-            {post.author.id != null ? (
-              <Link href={profileHref} className="truncate text-[13px] font-semibold text-brown-800 hover:underline">
-                {post.author.nickname}
-              </Link>
-            ) : (
-              <span className="truncate text-[13px] font-semibold text-brown-800">{post.author.nickname}</span>
-            )}
+            <UserNameMenu
+              userId={post.author.id}
+              nickname={post.author.nickname}
+              className="truncate text-[13px] font-semibold text-brown-800"
+            />
             {isOther && (
               <>
                 <span className="text-cream-300" aria-hidden="true">·</span>

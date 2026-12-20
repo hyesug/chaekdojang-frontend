@@ -29,6 +29,8 @@ const DISALLOW = [
   "/library",
   "/library/",
   "/login/",
+  "/messages",
+  "/messages/",
   "/notifications",
   "/notifications/",
   "/oauth2/",

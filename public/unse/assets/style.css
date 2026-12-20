@@ -1181,6 +1181,10 @@ footer .ver { font-size: 11.5px; color: var(--ink-3); margin-top: 18px; letter-s
   color: #5B6678; background: transparent; border: 0; cursor: pointer;
 }
 .cd-burger:hover { background: #F1F5F9; color: #0F172A; }
+/* 메뉴가 열리면 햄버거 대신 X (MobileMenu.tsx 와 같게) */
+.cd-burger .cd-burger-close,
+.cd-burger[aria-expanded="true"] .cd-burger-open { display: none; }
+.cd-burger[aria-expanded="true"] .cd-burger-close { display: block; }
 .cd-mobile-bar { display: none; margin-left: auto; flex: none; align-items: center; gap: 4px; }
 /* 햄버거 메뉴 — MobileMenu.tsx 처럼 헤더 아래에 떠서 열리고 뒤를 흐리게 덮는다 */
 .cd-menu { display: none; }

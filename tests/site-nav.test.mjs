@@ -61,3 +61,12 @@ test("접근 토큰만 만료돼도 로그아웃으로 그리지 않게, 세션�
   const auth = read("app/lib/auth.ts");
   assert.match(auth, /if \(!authenticated && \(await refreshSession\(\)\)\) \{\s*authenticated = await sessionAuthenticated\(\);/);
 });
+
+test("운세 햄버거 버튼은 메뉴가 열리면 X 아이콘으로 바뀐다", () => {
+  const html = read("public/unse/index.html");
+  assert.match(html, /id="cdBurger"[\s\S]*?class="cd-burger-open"[\s\S]*?class="cd-burger-close"/);
+  const css = read("public/unse/assets/style.css");
+  assert.match(css, /\.cd-burger\[aria-expanded="true"\] \.cd-burger-open \{ display: none; \}/);
+  assert.match(css, /\.cd-burger\[aria-expanded="true"\] \.cd-burger-close \{ display: block; \}/);
+  assert.match(read("public/unse/header.js"), /burger\.setAttribute\("aria-expanded", String\(open\)\)/);
+});

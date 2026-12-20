@@ -51,6 +51,11 @@ export default function MessagesPage() {
         </p>
       </div>
 
+      <p className="cdj-meta mb-4">
+        쪽지는 보낸 지 1년이 지나면 자동으로 지워져요. 양쪽이 모두 지운 쪽지는 바로 삭제돼요.{" "}
+        <Link href="/privacy" className="underline hover:text-brown-800">개인정보처리방침</Link>
+      </p>
+
       {loading ? (
         <LoadingState label="쪽지함을 불러오는 중입니다" />
       ) : error ? (

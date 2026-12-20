@@ -54,3 +54,10 @@ test("운세 페이지의 토큰 갱신은 헤더와 저장 프로필이 같은 
   // 내 정보(관리자 여부)를 먼저 받고 나서 안 읽은 수들을 묻는다
   assert.ok(header.indexOf('authJson("/api/users/me")') < header.indexOf("Promise.all"));
 });
+
+test("접근 토큰만 만료돼도 로그아웃으로 그리지 않게, 세션이 아니면 한 번 갱신하고 다시 묻는다", () => {
+  const header = read("public/unse/header.js");
+  assert.match(header, /if \(!authenticated && \(await refreshOnce\(\)\)\) authenticated = await sessionAuthenticated\(\);/);
+  const auth = read("app/lib/auth.ts");
+  assert.match(auth, /if \(!authenticated && \(await refreshSession\(\)\)\) \{\s*authenticated = await sessionAuthenticated\(\);/);
+});

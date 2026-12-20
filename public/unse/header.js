@@ -82,17 +82,23 @@ async function fetchJson(url, init) {
   return { res, json: await res.json().catch(() => null) };
 }
 
-async function isAuthenticated() {
-  if (isLogoutBlocked()) return false;
+async function sessionAuthenticated() {
   try {
     const { json } = await fetchJson("/api/auth/session");
-    const authenticated = Boolean(json?.data?.authenticated);
-    setAuthState(authenticated);
-    return authenticated;
+    return Boolean(json?.data?.authenticated);
   } catch {
-    setAuthState(false);
     return false;
   }
+}
+
+// 세션 확인은 접근 토큰만 본다. 접근 토큰이 만료돼도 갱신 토큰이 살아 있으면 로그인 상태이므로
+// "아님"이면 한 번 갱신해 보고 다시 묻는다 (안 하면 헤더가 로그아웃 상태로 그려져 관리자 메뉴가 사라진다).
+async function isAuthenticated() {
+  if (isLogoutBlocked()) return false;
+  let authenticated = await sessionAuthenticated();
+  if (!authenticated && (await refreshOnce())) authenticated = await sessionAuthenticated();
+  setAuthState(authenticated);
+  return authenticated;
 }
 
 /** 페이지 전체에서 갱신 요청을 하나로 묶는다 (src/profile.js 도 같은 키를 쓴다) */

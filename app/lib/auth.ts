@@ -67,23 +67,29 @@ export async function logout() {
   }
 }
 
+async function sessionAuthenticated() {
+  try {
+    const res = await fetch("/api/auth/session", { cache: "no-store", credentials: "include" });
+    if (!res.ok) return false;
+    const json = await res.json();
+    return Boolean(json.data?.authenticated);
+  } catch {
+    return false;
+  }
+}
+
+// 세션 확인은 접근 토큰만 본다. 접근 토큰이 만료돼도 갱신 토큰이 살아 있으면 로그인 상태이므로
+// "아님"이면 한 번 갱신해 보고 다시 묻는다. 갱신은 refreshSession 이 동시 요청을 하나로 묶고,
+// 실패하면 잠시 다시 시도하지 않으므로 비로그인 방문자도 페이지당 한 번 정도만 나간다.
 export async function isAuthenticated() {
   if (isLogoutBlocked()) return false;
 
-  try {
-    const res = await fetch("/api/auth/session", { cache: "no-store", credentials: "include" });
-    if (res.ok) {
-      const json = await res.json();
-      const authenticated = Boolean(json.data?.authenticated);
-      setAuthState(authenticated);
-      return authenticated;
-    }
-    setAuthState(false);
-    return false;
-  } catch {
-    setAuthState(false);
-    return false;
+  let authenticated = await sessionAuthenticated();
+  if (!authenticated && (await refreshSession())) {
+    authenticated = await sessionAuthenticated();
   }
+  setAuthState(authenticated);
+  return authenticated;
 }
 
 export async function refreshSession() {
